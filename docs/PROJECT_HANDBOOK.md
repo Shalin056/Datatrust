@@ -15,17 +15,18 @@ _Last updated: 2026-11-23_
 | | |
 |---|---|
 | **Project** | DataTrust — a trust report (0–100 score) for every Hugging Face dataset |
-| **Current step** | Step 4 ✅ complete (v0.1.0). Step 5 — checks — not started |
-| **Current branch** | `main` at `1ee7d7d` (PR #2 merged). Step 5 will start a new feature branch |
-| **Tests** | Windows: 95 passed + 1 Spark file skipped · Docker: 102 passed (incl. 7 Spark tests) · lint clean |
+| **Current step** | Step 5 — checks (5.1 built: lineage labeling set, waiting on your labels) |
+| **Current branch** | `feature/lineage` (create it first — see Step 5.1), branched from `main` at `e0fa46f` |
+| **Tests** | Windows: 103 passed + 1 Spark file skipped · Docker: 102 passed before 5.1 (re-run after next build) · lint clean |
 | **Data collected** | Top 5,000 HF datasets by downloads + 5,000 README cards (54.5 MB, 2026-10-18) |
 | **Clean data** | `data/clean/datasets.parquet` — 5,000 rows, 34 columns (incl. `likely_not_a_dataset`), 2.3 MB |
 | **Last version tag** | **`v0.1.0`** on `1ee7d7d` — data pipeline (collect + clean). Next: `v0.2.0` after Step 5 |
-| **Next action** | Step 5 — lineage, license-conflict, duplicate and health checks |
+| **Next action** | You: 5.1 commits, then label `data/labels/lineage_gold.csv` in batches. Me: Step 5.2 |
 
 ### Waiting on you
-- [ ] Commit this handbook update on `main` and push it
-      (see [Step 4.7](#step-47--push-pull-request-merge-tag-v010--2026-11-23)).
+- [ ] Create `feature/lineage` and make the 6 commits for Step 5.1
+      (see [Step 5.1](#step-51--hand-labeled-lineage-test-set--built-2026-11-23-labeling-waiting-on-you)).
+- [ ] Label the 100 rows of `data/labels/lineage_gold.csv` following `data/labels/LABELING_GUIDE.md`.
 - [ ] Optional: create the GitHub Release for `v0.1.0` (Releases → Draft a new release → tag `v0.1.0`).
 - [ ] Decide which optional AI features to include ([section 30](#30-rag-mcp-and-embeddings-in-datatrust)).
 - [ ] Later (after Step 10): decide whether to add an optional AWS or Google Cloud "mirror" ([section 25](#25-steps-still-to-do)).
@@ -267,7 +268,7 @@ Steps are split into small sub-steps (1–3 files each), each with a code walkth
 | 2 | Git, GitHub, first commit | `main` | — | ✅ |
 | 3 | Collect the data | `feature/collector` | — | ✅ (PR #1) |
 | 4 | Clean and store the data | `feature/cleaning` | **v0.1.0** | ✅ (PR #2, tagged) |
-| 5 | Lineage, license-conflict, duplicate, health checks | `feature/lineage`, `feature/license-checks`, `feature/duplicates`, `feature/health` | **v0.2.0** | ⏳ |
+| 5 | Lineage, license-conflict, duplicate, health checks | `feature/lineage`, `feature/license-checks`, `feature/duplicates`, `feature/health` | **v0.2.0** | 🔄 5.1 built |
 | 6 | Trust score | `feature/trust-score` | **v0.3.0** | ⏳ |
 | 7 | API | `feature/api` | **v0.4.0** | ⏳ |
 | 8 | Website + badge | `feature/website`, `feature/badge` | **v0.5.0** | ⏳ |
@@ -288,6 +289,24 @@ Tests are written **alongside** every step; Step 9 adds automation (CI), coverag
 | 4.5 | Spark cleaning job: raw JSONL → clean Parquet | ✅ | 3 (+ handbook) |
 | 4.6 | `likely_not_a_dataset` flag + Spark tests in Docker | ✅ | 2 (+ handbook; flag code went into 4.5's commits) |
 | 4.7 | Push, PR, merge, tag `v0.1.0` | ✅ | 1 + merge + tag |
+
+### Step 5 sub-steps
+
+| Sub-step | What | Status | Commits |
+|---|---|---|---|
+| 5.1 | Hand-labeled lineage test set: sample of 100 + labeling guide (**you label**) | 🔄 built, labeling waiting on you | 6 |
+| 5.2 | Lineage links from structured signals: `source_datasets` field + HF dataset links | ⏳ | — |
+| 5.3 | Lineage links from phrases ("based on SQuAD") matched to known datasets | ⏳ | — |
+| 5.4 | Evaluate lineage against the labels: precision and recall | ⏳ | — |
+| 5.5 | Spark job: lineage graph (edges table, Parquet) | ⏳ | — |
+| 5.6 | License conflicts along the graph | ⏳ | — |
+| 5.7 | Near-duplicates with Spark MinHash LSH | ⏳ | — |
+| 5.8 | Health checks (stale/abandoned, documentation gaps) | ⏳ | — |
+| 5.9 | Push, PR, merge, tag `v0.2.0` | ⏳ | — |
+| (opt.) | AI extras from [section 30](#30-rag-mcp-and-embeddings-in-datatrust): similar datasets, RAG lineage experiment | undecided | — |
+
+Labels come **first** on purpose: if the detector were built first, it would be tempting to label in a way
+that agrees with it. The detector is built in 5.2–5.3 without looking at the labels, then measured in 5.4.
 
 ## 14. Git and version-control rules
 
@@ -374,6 +393,7 @@ pip install -r requirements-dev.txt               # install/refresh libraries
 pytest                                            # run all tests
 ruff check .                                      # lint
 python -m datatrust.collector.run_collect         # collect (options: --limit N, --skip-cards, --fresh)
+python -m datatrust.lineage.make_label_sample     # pick 100 datasets to label (refuses to overwrite; --force)
 
 # ---- Docker (open Docker Desktop first) ----
 docker compose build pipeline                     # build/refresh the Spark image
@@ -448,6 +468,8 @@ datatrust/
 │   │   └── run_pipeline.py       ⏳ Runs clean → checks → score in order
 │   │
 │   ├── lineage/                  STEP 5a — "built from" family tree
+│   │   ├── __init__.py           ✅
+│   │   ├── make_label_sample.py  🆕✅ Picks 100 datasets (4 groups × 25) for hand labeling (5.1)
 │   │   ├── extract_links.py      ⏳ Parents from YAML (source_datasets) + text links/phrases
 │   │   ├── build_graph.py        ⏳ Links → graph (nodes + edges tables)
 │   │   └── evaluate.py           ⏳ Precision/recall vs the hand-labeled set
@@ -490,7 +512,7 @@ datatrust/
 │   ├── clean/                    ✅ datasets.parquet (5,000 rows, 34 columns, 2.3 MB, gitignored)
 │   ├── output/                   ✅ folder (scores/reports later)
 │   ├── samples/                  ✅ folder (small committed samples later)
-│   └── labels/                   ✅ folder; lineage_gold.csv + LABELING_GUIDE.md ⏳ (Step 5)
+│   └── labels/                   ✅ LABELING_GUIDE.md + lineage_gold.csv (100 rows, labels to fill) — committed
 │
 ├── docker/
 │   └── spark.Dockerfile          ✅ Python 3.12 + Java 17 + PySpark + pytest/ruff (4.6)
@@ -512,6 +534,7 @@ datatrust/
 │   ├── test_clean_rules.py       🆕✅ 13 tests
 │   ├── spark/__init__.py         🆕✅ Spark tests package (skipped on Windows)
 │   ├── spark/test_clean_metadata_spark.py 🆕✅ 7 tests that run the real Spark job (Docker)
+│   ├── test_make_label_sample.py 🆕✅ 8 tests
 │   └── test_extract_links.py, test_license_conflicts.py, test_duplicates.py,
 │       test_health.py, test_trust_score.py, test_api.py      ⏳
 │
@@ -563,7 +586,8 @@ datatrust/
 | Similarity search | MinHash LSH for near-duplicates at scale | Step 5 | ⏳ |
 | Evaluation metrics | Precision and recall on a hand-labeled set | Step 5 | ⏳ |
 | Scoring design | Explainable weighted scores | Step 6 | ⏳ |
-| SQL / DuckDB | Querying Parquet fast | Step 7 | ⏳ |
+| SQL / DuckDB | Querying Parquet fast (first used in 5.1; the API uses it in Step 7) | Steps 5.1, 7 | 🔄 |
+| Building an evaluation set | Stratified sampling, fixed seeds, written labeling rules, protecting labels | Step 5.1 | ✅ |
 | API design | FastAPI, Pydantic, CORS, error responses | Step 7 | ⏳ |
 | Frontend | React, Vite, routing, fetching JSON | Step 8 | ⏳ |
 | Badges / SVG | shields.io endpoint badges | Step 8 | ⏳ |
@@ -593,7 +617,9 @@ datatrust/
 | Aggregation (`groupBy` + `agg`) | Squash many rows into one per group, e.g. count repos per author. |
 | Heuristic | A practical rule of thumb that is usually right but not always (like our not-a-dataset flag). |
 | DataFrame | A table with named columns that Spark spreads across CPU cores. |
+| DuckDB | A small SQL database engine that runs inside Python and reads Parquet files directly. |
 | Embedding | A list of numbers that represents the *meaning* of a text, so similar texts get similar numbers. |
+| Gold labels | Answers checked by a human, used as the "truth" to measure a program's accuracy. |
 | Hallucination | When an AI model states something confidently that is not true. |
 | LLM | Large Language Model — an AI that reads and writes text (e.g. Claude, Llama, Qwen). |
 | MCP | Model Context Protocol — an open standard that lets AI assistants call tools and read data from programs you write. |
@@ -620,7 +646,9 @@ datatrust/
 | Precision / Recall | Of the links we found, how many were right / of the real links, how many we found. |
 | Pull Request (PR) | A GitHub page asking to merge a branch into `main`. |
 | Rate limit | The maximum requests a server allows in a time window (HF: per 5 minutes). |
+| Seed (random) | A starting number for a random generator; the same seed always gives the same "random" choice. |
 | Skip (pytest) | A test that is deliberately not run in some environments, and reported as "skipped". |
+| Stratified sample | Picking a fixed number from each group, so every kind of case is tested. |
 | Regex | A mini-language for describing text patterns. |
 | Remote (`origin`) | The online copy of the repo on GitHub. |
 | Schema | The list of columns in a table and the type of each. |
@@ -1028,6 +1056,63 @@ its own `git push origin v0.1.0`.
 **Lesson:** if `git pull` says "Already up to date" right after you think you merged, stop and check the PR page.
 Always tag **after** the merge has arrived on your laptop.
 
+### Step 5.1 — Hand-labeled lineage test set 🔄 (built 2026-11-23, labeling waiting on you)
+
+**Goal:** a "gold" answer sheet — for 100 real datasets, which HF datasets each one was built from —
+so the lineage detector's accuracy can be **measured** (precision and recall), not guessed.
+
+**What the data showed first** (3,041 real, documented datasets; measured with DuckDB):
+78 name real parents in `source_datasets` (166 more only say `original`); 220 link to another HF dataset in
+their description/sources sections; 303 use phrases like "based on" / "derived from".
+
+**How the code works:**
+- `requirements.txt` — adds **DuckDB 2.0.1**: SQL directly on Parquet files, on Windows, no Spark needed.
+  (Its new lambda syntax is `lambda x: …`; the old `x -> …` arrow now raises an error.)
+- `datatrust/lineage/make_label_sample.py`:
+  - `load_candidates()` — DuckDB query: datasets with a README that are not flagged as junk (3,041).
+  - `assign_stratum()` — one group per dataset, strongest signal first: `source_field` → `hf_link` →
+    `phrase` → `no_signal`.
+  - `pick_sample()` — **stratified sample**: 25 random datasets per group, with a fixed **seed** (42) so the
+    same data always gives the same sample. The `no_signal` group checks for false alarms.
+  - `make_label_row()` — dataset ID, group, URL, the `source_datasets` value, a 400-character text hint,
+    and four empty columns for you: `true_parents`, `external_sources`, `confidence`, `notes`.
+  - `write_labels()` — writes `data/labels/lineage_gold.csv` (UTF-8 with a marker so Excel shows
+    non-English text) and **refuses to overwrite** an existing file unless `--force` is given.
+- `data/labels/LABELING_GUIDE.md` — the labeling rules: what counts as a parent (taken / built /
+  translated / filtered from, subset or extension of) and what does not (compared with, evaluated on,
+  models, related work); how to find the right HF ID; batches, `unsure`, ~2 minutes per dataset.
+- `tests/test_make_label_sample.py` — 8 tests (group order, `original` is not a parent, repeatable sample,
+  small groups, empty fill-in columns, **existing labels never overwritten**, non-English text survives).
+
+**Bug found and fixed (Step 4.3 code):** the preview showed `[Needs More Information]`, the **older** HF
+template placeholder (20 cards), still counted as content. Added to `PLACEHOLDERS` in `parse_cards.py`
+(+1 test assertion); cleaning job re-run (sources sections 498 → 488); sample regenerated before any labeling.
+
+**Commands:**
+```
+git switch -c feature/lineage
+pip install -r requirements-dev.txt                       # adds duckdb (already installed during testing)
+pytest                                                    # 103 passed, 1 skipped
+ruff check .
+docker compose run --rm pipeline python -m datatrust.pipelines.clean_metadata   # re-run after the fix
+python -m datatrust.lineage.make_label_sample             # → data/labels/lineage_gold.csv (100 rows)
+```
+Note: `requirements.txt` changed, so the **next** `docker compose build pipeline` reinstalls the Python
+libraries (several minutes). The current image still runs every job (none of them needs DuckDB yet).
+
+**Commits (6):**
+```
+build: add DuckDB for reading Parquet on Windows
+fix: treat old HF template placeholder as empty
+feat: add lineage labeling sample script
+test: add labeling sample tests
+docs: add lineage labeling guide and sample
+docs: update project handbook for step 5.1
+```
+**Your part:** label the 100 rows following the guide, in batches, committing each batch
+(`test: label lineage gold set batch N`). Unlabeled rows are skipped by the evaluation, so 5.2–5.3 can
+start before labeling is finished — but **do not look at the detector's output while labeling**.
+
 ### Progress report / handbook (2026-11-05)
 
 - Commit `docs: add progress report` added `docs/PROGRESS.md`.
@@ -1047,7 +1132,7 @@ git status        # must say "nothing to commit, working tree clean"
 
 | Step | Goal | Main files |
 |---|---|---|
-| **5** | Lineage graph, license conflicts, near-duplicates (MinHash LSH), health; hand-labeled lineage set with precision/recall | `lineage/`, `checks/`, `data/labels/` |
+| **5.2–5.9** | Lineage links (structured, then phrases), evaluation vs labels, lineage graph job, license conflicts, MinHash LSH near-duplicates, health checks, merge + tag `v0.2.0` (see [Step 5 sub-steps](#step-5-sub-steps)) | `lineage/`, `checks/` |
 | 6 | Trust score + "why this score" | `scoring/`, `score_weights.yaml` |
 | 7 | FastAPI API + legal notice | `api/` |
 | 8 | React website + badge | `web/`, `export/` |
@@ -1090,6 +1175,8 @@ From the top 5,000 datasets (collected 2026-10-18):
   **1,501 (30%)** had not been updated for over a year; the oldest update was 1,930 days earlier.
 - **Access:** 148 datasets are gated (121 automatic approval, 27 manual approval).
 - **Lineage field:** 268 datasets fill `source_datasets`, often with just `["original"]` (meaning not derived).
+- **Lineage signals (Step 5.1):** of 3,041 real, documented datasets, 78 name real parents in `source_datasets`,
+  220 link to another HF dataset in their description/sources, 303 use "based on"-style phrases.
 - **Not real datasets (Step 4.6):** 1,689 of the top 5,000 (**34%**) are flagged `likely_not_a_dataset`, and they
   receive **23.5% of all downloads** in the top 5,000 — download counts are heavily inflated by file hosting.
 
@@ -1119,6 +1206,8 @@ and only about 1 in 3 has a clearly usable license."*
   one repo, so neither reason fires); odd loadable video repos (`Dagonulca/figofigofigofigo`). Possible false
   positives: real data split into many undocumented parts (`nightgoodl/lasa1m-annotate-part-*`). The bulk
   threshold (10) only sees repos inside our top-5,000 list, not the owner's whole account.
+- The lineage test set has 100 datasets labeled by one person; results on it are an estimate, and
+  25 per group does not match the real mix of datasets (most real datasets have no signal).
 
 ## 28. Side work: PySpark on Windows for practice
 
@@ -1168,6 +1257,8 @@ on `Path`. These come from community repos (third-party binaries — your choice
 - Step 4.7 done: README shows v0.1.0 status, first findings and local run steps. PR #2 merged; first tag
   attempt landed on the old Step 3 commit because the PR was not merged yet → wrong tag deleted, PR merged,
   re-tagged. Verified: `main` = `v0.1.0` = `1ee7d7d`. **Step 4 complete.**
+- Step 5 planned (5.1–5.9). Step 5.1 built: DuckDB added, labeling sample (100 rows, 4 groups × 25) and
+  labeling guide, 8 tests; fixed the old `[Needs More Information]` placeholder (20 cards). Labeling is yours.
 
 ### 2026-11-07
 - Question: can RAG, MCP or similar AI ideas be used? Evaluated 8 scenarios against our real data,
