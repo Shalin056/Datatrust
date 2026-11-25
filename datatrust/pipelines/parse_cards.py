@@ -18,10 +18,17 @@ from datatrust.config import PROJECT_ROOT
 
 SECTIONS_FILE = PROJECT_ROOT / "configs" / "card_sections.yaml"
 
-# Filler text that means "nobody wrote this section". The first one is what HF's card
-# template puts in every empty section (198 of our real cards still contain it).
-# Written without brackets so it also matches after links are turned into plain words.
-PLACEHOLDERS = ["more information needed", "tbd", "todo", "n/a", "coming soon"]
+# Filler text that means "nobody wrote this section". The first two are what HF's card
+# templates (new and old) put in every empty section (231 and 20 of our real cards).
+# Written without brackets so they also match after links are turned into plain words.
+PLACEHOLDERS = [
+    "more information needed",
+    "needs more information",
+    "tbd",
+    "todo",
+    "n/a",
+    "coming soon",
+]
 # After removing filler, a section needs at least this many characters to count.
 # Kept small on purpose: a License section that just says "MIT" is a real answer.
 MIN_SECTION_CHARS = 3
