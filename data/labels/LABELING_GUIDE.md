@@ -6,6 +6,14 @@ You are making the **"gold" answers** for DataTrust's lineage detector: for each
 The detector's accuracy (precision and recall) will be measured against these answers, so
 **follow the same rules for every row**, and **never look at the detector's output while labeling**.
 
+## Who labeled the current set
+
+All 100 rows were labeled on **2026-11-26 by Claude (an AI assistant)**, at the project owner's
+request, from the README cards collected on 2026-10-18. They are **AI-labeled, not human-verified**.
+The labels were written before any lineage-detection code existed, but the same assistant also writes
+that code, so precision/recall measured on this set should be reported as "against AI-made labels".
+Re-checking rows by hand (and noting it in `notes`) would make the set stronger.
+
 ## What to do for each row
 
 1. Open the `url` in your browser and read the **whole dataset card** (not just `text_snippet`,
@@ -35,6 +43,27 @@ Do **not** count:
 - Datasets used to **train the model** that generated this data (unless their data is included).
 - **Models** (e.g. "generated with Llama 3") — models are not datasets.
 - Code-loading examples like `load_dataset("x")` for **this** dataset itself.
+- **Raw sources** — Wikipedia, Common Crawl, Reddit, GitHub, websites, archives, other platforms
+  (figshare, ModelScope) — even when the card's `source_datasets` field names them
+  (e.g. `extended|wikipedia`). These go in `external_sources`.
+- **Siblings and companions** — "see also", other parts of the same release, the other half of a split
+  upload, a benchmark released alongside, or the same dataset under the owner's old name.
+- **Children** — datasets built *from this one* that the card happens to link.
+
+## Rules added while labeling (2026-11-26)
+
+These cases came up in the real cards and are decided like this, for every row:
+
+- **Direct parents only.** If A is built from B, and B from C, label A → B only. The lineage graph
+  finds C through B.
+- **Re-uploads, mirrors, repacks and resized copies count**: their parent is the original HF dataset.
+- **"Version 2 of X" counts** when the card says it is a new version or refresh of X.
+- **Named-only datasets** (no link) are mapped to their **official** HF upload (authors' organisation).
+  If there is no official upload, the name goes in `external_sources`.
+- **Parents that were deleted from HF** stay in `true_parents` (the card still names them) and are
+  listed in `notes` as "no longer on HF".
+- **A dataset that uses only the class list / label set** of another dataset (but new data) has no parent.
+- **Empty cards** (only a license) get `none` with confidence `unsure`.
 
 ## Finding the right HF ID
 
