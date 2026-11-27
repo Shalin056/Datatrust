@@ -6,7 +6,7 @@ how we work, every step we have done (with the exact commands), what we found, a
 **This document is updated at the end of every work session.** Newest session is at the top of the
 [Session log](#29-session-log).
 
-_Last updated: 2026-11-23_
+_Last updated: 2026-11-26_
 
 ---
 
@@ -15,18 +15,17 @@ _Last updated: 2026-11-23_
 | | |
 |---|---|
 | **Project** | DataTrust — a trust report (0–100 score) for every Hugging Face dataset |
-| **Current step** | Step 5 — checks (5.1 built: lineage labeling set, waiting on your labels) |
+| **Current step** | Step 5 — checks (5.1 ✅: 100 lineage labels made by Claude; 5.2 next) |
 | **Current branch** | `feature/lineage` (create it first — see Step 5.1), branched from `main` at `e0fa46f` |
 | **Tests** | Windows: 103 passed + 1 Spark file skipped · Docker: 102 passed before 5.1 (re-run after next build) · lint clean |
 | **Data collected** | Top 5,000 HF datasets by downloads + 5,000 README cards (54.5 MB, 2026-10-18) |
 | **Clean data** | `data/clean/datasets.parquet` — 5,000 rows, 34 columns (incl. `likely_not_a_dataset`), 2.3 MB |
 | **Last version tag** | **`v0.1.0`** on `1ee7d7d` — data pipeline (collect + clean). Next: `v0.2.0` after Step 5 |
-| **Next action** | You: 5.1 commits, then label `data/labels/lineage_gold.csv` in batches. Me: Step 5.2 |
+| **Next action** | You: 3 commits for the labels. Then Step 5.2 — lineage links from structured signals |
 
 ### Waiting on you
-- [ ] Create `feature/lineage` and make the 6 commits for Step 5.1
-      (see [Step 5.1](#step-51--hand-labeled-lineage-test-set--built-2026-11-23-labeling-waiting-on-you)).
-- [ ] Label the 100 rows of `data/labels/lineage_gold.csv` following `data/labels/LABELING_GUIDE.md`.
+- [ ] Make the 3 commits for the lineage labels
+      (see [Step 5.1](#step-51--lineage-test-set-ai-labeled--2026-11-26)).
 - [ ] Optional: create the GitHub Release for `v0.1.0` (Releases → Draft a new release → tag `v0.1.0`).
 - [ ] Decide which optional AI features to include ([section 30](#30-rag-mcp-and-embeddings-in-datatrust)).
 - [ ] Later (after Step 10): decide whether to add an optional AWS or Google Cloud "mirror" ([section 25](#25-steps-still-to-do)).
@@ -294,7 +293,7 @@ Tests are written **alongside** every step; Step 9 adds automation (CI), coverag
 
 | Sub-step | What | Status | Commits |
 |---|---|---|---|
-| 5.1 | Hand-labeled lineage test set: sample of 100 + labeling guide (**you label**) | 🔄 built, labeling waiting on you | 6 |
+| 5.1 | Lineage test set: sample of 100 + labeling guide + labels (**AI-labeled by Claude**) | ✅ | 6 + 3 |
 | 5.2 | Lineage links from structured signals: `source_datasets` field + HF dataset links | ⏳ | — |
 | 5.3 | Lineage links from phrases ("based on SQuAD") matched to known datasets | ⏳ | — |
 | 5.4 | Evaluate lineage against the labels: precision and recall | ⏳ | — |
@@ -1056,7 +1055,7 @@ its own `git push origin v0.1.0`.
 **Lesson:** if `git pull` says "Already up to date" right after you think you merged, stop and check the PR page.
 Always tag **after** the merge has arrived on your laptop.
 
-### Step 5.1 — Hand-labeled lineage test set 🔄 (built 2026-11-23, labeling waiting on you)
+### Step 5.1 — Lineage test set, AI-labeled ✅ (2026-11-26)
 
 **Goal:** a "gold" answer sheet — for 100 real datasets, which HF datasets each one was built from —
 so the lineage detector's accuracy can be **measured** (precision and recall), not guessed.
@@ -1109,9 +1108,34 @@ test: add labeling sample tests
 docs: add lineage labeling guide and sample
 docs: update project handbook for step 5.1
 ```
-**Your part:** label the 100 rows following the guide, in batches, committing each batch
-(`test: label lineage gold set batch N`). Unlabeled rows are skipped by the evaluation, so 5.2–5.3 can
-start before labeling is finished — but **do not look at the detector's output while labeling**.
+**Labels made (2026-11-26) — by Claude, at your request:** you chose "I label all 100 alone" over
+"I draft, you verify" and "you label". So the set is **AI-labeled, not hand-labeled**, and is described that
+way everywhere (guide, this handbook, later the README). How it was done:
+- Every card was read from the collected raw data (`data/raw/cards.jsonl`), group by group, **before any
+  detector code existed**. Long compilation cards (K2, geodesic, LongBench, LoquaciousSet, NatureLM) had
+  their full source tables extracted.
+- Names without links were matched to official HF uploads through the HF search API
+  (e.g. HOIGen-1M → `HOIGen/HOIGen-1M`, WikiAuto → `chaojiang06/wiki_auto`).
+- All **82 distinct parent IDs were checked** against the HF API: 77 exist; 5 were deleted from HF after
+  the cards were written (`cerebras/SlimPajama-627B`, `Samsung/samsum`, `allenai/s2orc`,
+  `ArtifactAI/arxiv_s2orc_parsed`, `geodesic-research/sft-mcqa-reasoning-mix`) — kept as parents and
+  noted in `notes`.
+- New rules decided while labeling were added to the guide: raw sources (Wikipedia, Common Crawl, Reddit,
+  GitHub, figshare, ModelScope) are external even when `source_datasets` names them; direct parents only;
+  re-uploads/repacks/"version 2 of" count; siblings, companions and children do not; deleted parents stay.
+
+**Result:** 100 rows, 0 empty; confidence 67 `sure` / 33 `unsure`; 44 datasets have at least one HF parent
+(source_field 18, hf_link 14, phrase 8, **no_signal 4** — e.g. `RMT-team/babilong` → bAbI + PG-19 and
+`argilla/databricks-dolly-15k-curated-en` → Dolly, whose links sit outside the sections the sampler read);
+**92 parent links** in total.
+
+**Commits for the labels:**
+```
+test: add AI-made lineage gold labels
+docs: record labeling rules and who labeled the set
+docs: update project handbook for lineage labels
+```
+
 
 ### Progress report / handbook (2026-11-05)
 
@@ -1206,8 +1230,11 @@ and only about 1 in 3 has a clearly usable license."*
   one repo, so neither reason fires); odd loadable video repos (`Dagonulca/figofigofigofigo`). Possible false
   positives: real data split into many undocumented parts (`nightgoodl/lasa1m-annotate-part-*`). The bulk
   threshold (10) only sees repos inside our top-5,000 list, not the owner's whole account.
-- The lineage test set has 100 datasets labeled by one person; results on it are an estimate, and
+- The lineage test set is **AI-labeled** (by Claude, who also writes the detector) and not human-verified;
+  precision/recall on it must be reported as "against AI-made labels". 33 of 100 rows are `unsure`.
   25 per group does not match the real mix of datasets (most real datasets have no signal).
+- The labeling sampler only looked at description/sources sections; 4 "no_signal" datasets still have
+  parents (links elsewhere in the card), so group names describe the sampler, not the truth.
 
 ## 28. Side work: PySpark on Windows for practice
 
@@ -1242,6 +1269,11 @@ on `Path`. These come from community repos (third-party binaries — your choice
 **Status:** not yet confirmed as working.
 
 ## 29. Session log
+
+### 2026-11-26
+- You asked me to do the labeling; you chose "Claude labels all 100" and to keep running commits yourself.
+- Labeled all 100 rows from the collected cards, checked 82 parent IDs on HF (5 deleted, kept with notes),
+  added the rules decided while labeling to the guide, and marked the set as AI-labeled everywhere.
 
 ### 2026-11-23
 - Questions: cloud use (only free services: GitHub, HF Hub/Spaces/dataset repo, Cloudflare, shields.io)
