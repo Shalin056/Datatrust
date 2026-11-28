@@ -6,7 +6,7 @@ how we work, every step we have done (with the exact commands), what we found, a
 **This document is updated at the end of every work session.** Newest session is at the top of the
 [Session log](#29-session-log).
 
-_Last updated: 2026-11-26_
+_Last updated: 2026-11-27_
 
 ---
 
@@ -15,17 +15,17 @@ _Last updated: 2026-11-26_
 | | |
 |---|---|
 | **Project** | DataTrust — a trust report (0–100 score) for every Hugging Face dataset |
-| **Current step** | Step 5 — checks (5.1–5.2 ✅; 5.3 next: lineage links from phrases) |
+| **Current step** | Step 5 — checks (5.1–5.3 ✅; 5.4 next: measure lineage against the labels) |
 | **Current branch** | `feature/lineage` (create it first — see Step 5.1), branched from `main` at `e0fa46f` |
-| **Tests** | Windows: 121 passed + 1 Spark file skipped · Docker: 102 passed before 5.1 (re-run after next build) · lint clean |
+| **Tests** | Windows: 138 passed + 1 Spark file skipped · Docker: 102 passed before 5.1 (re-run after next build) · lint clean |
 | **Data collected** | Top 5,000 HF datasets by downloads + 5,000 README cards (54.5 MB, 2026-10-18) |
 | **Clean data** | `data/clean/datasets.parquet` — 5,000 rows, 34 columns (incl. `likely_not_a_dataset`), 2.3 MB |
 | **Last version tag** | **`v0.1.0`** on `1ee7d7d` — data pipeline (collect + clean). Next: `v0.2.0` after Step 5 |
-| **Next action** | You: 6 commits for Step 5.2. Then Step 5.3 — lineage links from phrases |
+| **Next action** | You: 5 commits for Step 5.3. Then Step 5.4 — precision and recall vs the labels |
 
 ### Waiting on you
-- [ ] Make the 6 commits for Step 5.2
-      (see [Step 5.2](#step-52--lineage-links-from-structured-signals--2026-11-26)).
+- [ ] Make the 5 commits for Step 5.3
+      (see [Step 5.3](#step-53--lineage-links-from-phrases--2026-11-27)).
 - [ ] Optional: create the GitHub Release for `v0.1.0` (Releases → Draft a new release → tag `v0.1.0`).
 - [ ] Decide which optional AI features to include ([section 30](#30-rag-mcp-and-embeddings-in-datatrust)).
 - [ ] Later (after Step 10): decide whether to add an optional AWS or Google Cloud "mirror" ([section 25](#25-steps-still-to-do)).
@@ -295,8 +295,8 @@ Tests are written **alongside** every step; Step 9 adds automation (CI), coverag
 |---|---|---|---|
 | 5.1 | Lineage test set: sample of 100 + labeling guide + labels (**AI-labeled by Claude**) | ✅ | 6 + 3 |
 | 5.2 | Lineage links from structured signals: `source_datasets` field + HF dataset links | ✅ | 6 |
-| 5.3 | Lineage links from phrases ("based on SQuAD") matched to known datasets | ⏭️ **Next** | — |
-| 5.4 | Evaluate lineage against the labels: precision and recall | ⏳ | — |
+| 5.3 | Lineage links from phrases ("based on SQuAD") matched to known datasets | ✅ | 5 |
+| 5.4 | Evaluate lineage against the labels: precision and recall | ⏭️ **Next** | — |
 | 5.5 | Spark job: lineage graph (edges table, Parquet) | ⏳ | — |
 | 5.6 | License conflicts along the graph | ⏳ | — |
 | 5.7 | Near-duplicates with Spark MinHash LSH | ⏳ | — |
@@ -438,7 +438,7 @@ datatrust/
 │   ├── licenses.yaml             ✏️✅ License ID → name + category
 │   ├── license_aliases.yaml      ✅ How people write each license in text + mixed/restricted/custom/none phrases (4.4)
 │   ├── card_sections.yaml        🆕✅ README heading keywords per section
-│   ├── lineage_rules.yaml        🆕✅ Non-parent field values, raw sources, cue phrases (5.2)
+│   ├── lineage_rules.yaml        🆕✅ Non-parent values, raw sources, cues (5.2); phrase cues, generic names (5.3)
 │   ├── license_rules.yaml        ⏳ Which licenses conflict (Step 5)
 │   └── score_weights.yaml        ⏳ Points per trust-score part (Step 6)
 │
@@ -471,7 +471,8 @@ datatrust/
 │   │   ├── __init__.py           ✅
 │   │   ├── make_label_sample.py  🆕✅ Picks 100 datasets (4 groups × 25) for hand labeling (5.1)
 │   │   ├── name_resolver.py      🆕✅ Name → current HF ID (known IDs, cache, HF API redirects) (5.2)
-│   │   ├── extract_links.py      ✅ Parent candidates from source_datasets + HF links (5.2; phrases in 5.3)
+│   │   ├── extract_links.py      ✅ Parent candidates: source_datasets + HF links (5.2) + phrases (5.3)
+│   │   ├── phrase_links.py       🆕✅ Dataset names right after "built from" phrases (5.3)
 │   │   ├── build_graph.py        ⏳ Links → graph (nodes + edges tables)
 │   │   └── evaluate.py           ⏳ Precision/recall vs the hand-labeled set
 │   │
@@ -538,6 +539,7 @@ datatrust/
 │   ├── test_make_label_sample.py 🆕✅ 8 tests
 │   ├── test_name_resolver.py     🆕✅ 6 tests
 │   ├── test_extract_links.py     ✅ 12 tests
+│   ├── test_phrase_links.py      🆕✅ 17 tests
 │   └── test_license_conflicts.py, test_duplicates.py,
 │       test_health.py, test_trust_score.py, test_api.py      ⏳
 │
@@ -593,6 +595,7 @@ datatrust/
 | Building an evaluation set | Stratified sampling, fixed seeds, written labeling rules, protecting labels | Step 5.1 | ✅ |
 | Entity resolution | Turning written names into canonical IDs (known list → cache → API redirects) | Step 5.2 | ✅ |
 | Candidate generation | Collecting possible answers with their evidence, deciding later with measurements | Step 5.2 | ✅ |
+| Rule-based information extraction | Cue-anchored windows, dictionary (gazetteer) matching, precision guards | Step 5.3 | ✅ |
 | API design | FastAPI, Pydantic, CORS, error responses | Step 7 | ⏳ |
 | Frontend | React, Vite, routing, fetching JSON | Step 8 | ⏳ |
 | Badges / SVG | shields.io endpoint badges | Step 8 | ⏳ |
@@ -623,6 +626,7 @@ datatrust/
 | `collect()` (Spark) | Bring a (small!) Spark table back into plain Python as a list of rows. |
 | Container / Image | An image is a packaged Linux "box"; a container is one running copy of it. |
 | Aggregation (`groupBy` + `agg`) | Squash many rows into one per group, e.g. count repos per author. |
+| Gazetteer / name index | A dictionary of known names used to recognise them in text. |
 | Heuristic | A practical rule of thumb that is usually right but not always (like our not-a-dataset flag). |
 | DataFrame | A table with named columns that Spark spreads across CPU cores. |
 | DuckDB | A small SQL database engine that runs inside Python and reads Parquet files directly. |
@@ -1209,6 +1213,70 @@ test: add link extraction tests
 docs: update project handbook for step 5.2
 ```
 
+### Step 5.3 — Lineage links from phrases ✅ (2026-11-27)
+
+**Goal:** find parents that a README names **in a sentence without a link** — "a translated version of SQuAD",
+"derived from the DROID dataset" — and add them as a third kind of candidate (`method = "phrase"`).
+
+**What the data showed first** (2,266 "built from"-style phrases in cards *outside* the test set, so the
+rules were designed without the labels): most are not about datasets at all ("based on its description",
+"derived from real personal data"), but some name real ones ("filtered version of the MultiLegalPile dataset",
+"version of SEED-Bench", "derived from OpenMathReasoning").
+
+**How the code works:**
+- `configs/lineage_rules.yaml` — new `phrase_cues` (21 phrases: "based on", "derived from", "subset of",
+  "translated from", "version of", "mirror of", …), `phrase_window_words: 10`, and `generic_names`
+  (dataset names that are ordinary words: data, code, math, news, …).
+- `datatrust/lineage/phrase_links.py` (plain Python, no network):
+  - `name_key()` — squeezes a name: "CoNLL-2003" → `conll2003`, "Natural Questions" → `naturalquestions`,
+    so different spellings match.
+  - `is_matchable()` — ≥ 4 characters, or short with letters **and** digits (`c4`, `gsm8k`); never generic
+    names or raw sources.
+  - `build_name_index()` — key of each **name** (part after `owner/`) → full ID; on a tie the most-downloaded
+    dataset wins. Built from our real datasets + every ID the name resolver has found (3,795 names).
+  - `window_words()` — up to 10 words after the cue, stopping at the sentence end; Markdown links become their
+    words, punctuation is stripped, a comma is kept as its own "word" so lists can be read.
+  - `looks_like_name()` — the matched words must contain a **capital letter or a digit** ("SQuAD", "MMMU",
+    "gsm8k"); plain lowercase words are rejected.
+  - `longest_name_at()` / `match_names()` — the name must come **right after** the cue (after "the/a/our…");
+    a second name counts only after "and", ",", "+"; longer names are tried first ("Natural Questions" before
+    "Natural"); "dataset/corpus/benchmark" after a name is skipped.
+  - `find_phrase_mentions()` — runs all of this for every cue in the README (code blocks removed); never
+    returns the dataset itself.
+- `extract_links.py` — new `parents_from_phrases()` and an optional `name_index` argument to `extract_links()`
+  (without it, behaviour is exactly as in 5.2). `load_lineage_rules()` now keeps numbers (the window size).
+- `tests/test_phrase_links.py` — 17 tests, including real cases from the data.
+
+**Bugs found on the way (fixed before committing):**
+1. Datasets named after **ordinary words** matched everyday text: "collected from **multiple** sources" →
+   `nuprl/MultiPL-E` (its key is "multiple"), "based on **language** type" → `livebench/language`,
+   "**various**", "**massive**", "**videos**". Fix: `looks_like_name()` (names have a capital or a digit).
+2. "version of **gsm8k math reasoning** dataset" matched `gsm8k` **and** `IFM/Math-Reasoning`. Fix: a second
+   name needs a joining word.
+3. A trailing full stop ("C4."), Markdown links, and a comma swallowed into a name ("SQuAD ," squeezes to
+   "squad") — caught by tests.
+
+**Results on the 3,041 real datasets** (not compared with labels): 142 phrase candidates in 126 datasets;
+**64 are new parents** no link or field had found (63 datasets) — e.g. `MMMU/MMMU_Pro → MMMU/MMMU`,
+`monology/pile-uncopyrighted → EleutherAI/pile`, `InternRobotics/OmniWorld → cadene/droid`,
+`BAAI/TACO → codeparrot/apps`, `tiange/Cap3D → allenai/objaverse`. First attempt (before the fixes):
+116 new parents, many of them wrong.
+
+**Commands:**
+```
+pytest            # 138 passed, 1 skipped
+ruff check .
+```
+
+**Commits (5):**
+```
+feat: add phrase cues and generic names to lineage rules
+feat: find parent datasets named in sentences
+feat: add phrase signal to link extractor
+test: add phrase matching tests
+docs: update project handbook for step 5.3
+```
+
 ### Progress report / handbook (2026-11-05)
 
 - Commit `docs: add progress report` added `docs/PROGRESS.md`.
@@ -1228,7 +1296,7 @@ git status        # must say "nothing to commit, working tree clean"
 
 | Step | Goal | Main files |
 |---|---|---|
-| **5.3–5.9** | Lineage links from phrases, evaluation vs labels, lineage graph job, license conflicts, MinHash LSH near-duplicates, health checks, merge + tag `v0.2.0` (see [Step 5 sub-steps](#step-5-sub-steps)) | `lineage/`, `checks/` |
+| **5.4–5.9** | Evaluation vs labels, lineage graph job, license conflicts, MinHash LSH near-duplicates, health checks, merge + tag `v0.2.0` (see [Step 5 sub-steps](#step-5-sub-steps)) | `lineage/`, `checks/` |
 | 6 | Trust score + "why this score" | `scoring/`, `score_weights.yaml` |
 | 7 | FastAPI API + legal notice | `api/` |
 | 8 | React website + badge | `web/`, `export/` |
@@ -1271,6 +1339,8 @@ From the top 5,000 datasets (collected 2026-10-18):
   **1,501 (30%)** had not been updated for over a year; the oldest update was 1,930 days earlier.
 - **Access:** 148 datasets are gated (121 automatic approval, 27 manual approval).
 - **Lineage field:** 268 datasets fill `source_datasets`, often with just `["original"]` (meaning not derived).
+- **Lineage from sentences (Step 5.3):** 142 phrase candidates in 126 datasets; 64 new parents that no link or
+  field had shown (e.g. `MMMU/MMMU_Pro → MMMU/MMMU`, `monology/pile-uncopyrighted → EleutherAI/pile`).
 - **Lineage candidates (Step 5.2):** 724 of 3,041 real datasets have ≥ 1 structured candidate parent;
   2,239 candidate links, only 641 on a line with a "built from" cue; sibling families (e.g. `PhysInOneP01…P16`)
   link each other heavily without cues.
@@ -1316,6 +1386,9 @@ and only about 1 in 3 has a clearly usable license."*
   like "source" can appear on a line that is not about lineage.
 - I (Claude) read the gold cards in 5.1 before writing these rules, so the rules could be unconsciously
   shaped by them; Step 5.4's numbers should be read with that in mind.
+- Phrase matching only finds datasets **we already know** (3,795 names); it reads only the words right after a
+  cue; lowercase names ("squad") are missed on purpose; "based on the SWE-bench **methodology**" still counts
+  as a parent even though only the method was reused; on name ties the most-downloaded dataset is assumed.
 
 ## 28. Side work: PySpark on Windows for practice
 
@@ -1358,6 +1431,11 @@ on `Path`. These come from community repos (third-party binaries — your choice
 - Explained where DuckDB is used (only `make_label_sample.py` so far; the API in Step 7).
 - Step 5.2 done: lineage rules config, name resolver (HF API redirects + cache), structured link extractor,
   18 tests (121 total). On real data: 2,239 candidate links, 641 with cues.
+
+### 2026-11-27
+- Explained Steps 5.1 and 5.2 in very simple words (answer sheet; detective with two clues; phone book).
+- Step 5.3 done: phrase cues, `phrase_links.py`, phrase signal in the extractor, 17 tests (138 total).
+  Three precision bugs found on real data and fixed; 64 new parents from sentences.
 
 ### 2026-11-23
 - Questions: cloud use (only free services: GitHub, HF Hub/Spaces/dataset repo, Cloudflare, shields.io)
