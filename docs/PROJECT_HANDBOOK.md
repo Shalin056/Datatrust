@@ -15,17 +15,17 @@ _Last updated: 2026-11-26_
 | | |
 |---|---|
 | **Project** | DataTrust — a trust report (0–100 score) for every Hugging Face dataset |
-| **Current step** | Step 5 — checks (5.1 ✅: 100 lineage labels made by Claude; 5.2 next) |
+| **Current step** | Step 5 — checks (5.1–5.2 ✅; 5.3 next: lineage links from phrases) |
 | **Current branch** | `feature/lineage` (create it first — see Step 5.1), branched from `main` at `e0fa46f` |
-| **Tests** | Windows: 103 passed + 1 Spark file skipped · Docker: 102 passed before 5.1 (re-run after next build) · lint clean |
+| **Tests** | Windows: 121 passed + 1 Spark file skipped · Docker: 102 passed before 5.1 (re-run after next build) · lint clean |
 | **Data collected** | Top 5,000 HF datasets by downloads + 5,000 README cards (54.5 MB, 2026-10-18) |
 | **Clean data** | `data/clean/datasets.parquet` — 5,000 rows, 34 columns (incl. `likely_not_a_dataset`), 2.3 MB |
 | **Last version tag** | **`v0.1.0`** on `1ee7d7d` — data pipeline (collect + clean). Next: `v0.2.0` after Step 5 |
-| **Next action** | You: 3 commits for the labels. Then Step 5.2 — lineage links from structured signals |
+| **Next action** | You: 6 commits for Step 5.2. Then Step 5.3 — lineage links from phrases |
 
 ### Waiting on you
-- [ ] Make the 3 commits for the lineage labels
-      (see [Step 5.1](#step-51--lineage-test-set-ai-labeled--2026-11-26)).
+- [ ] Make the 6 commits for Step 5.2
+      (see [Step 5.2](#step-52--lineage-links-from-structured-signals--2026-11-26)).
 - [ ] Optional: create the GitHub Release for `v0.1.0` (Releases → Draft a new release → tag `v0.1.0`).
 - [ ] Decide which optional AI features to include ([section 30](#30-rag-mcp-and-embeddings-in-datatrust)).
 - [ ] Later (after Step 10): decide whether to add an optional AWS or Google Cloud "mirror" ([section 25](#25-steps-still-to-do)).
@@ -294,8 +294,8 @@ Tests are written **alongside** every step; Step 9 adds automation (CI), coverag
 | Sub-step | What | Status | Commits |
 |---|---|---|---|
 | 5.1 | Lineage test set: sample of 100 + labeling guide + labels (**AI-labeled by Claude**) | ✅ | 6 + 3 |
-| 5.2 | Lineage links from structured signals: `source_datasets` field + HF dataset links | ⏳ | — |
-| 5.3 | Lineage links from phrases ("based on SQuAD") matched to known datasets | ⏳ | — |
+| 5.2 | Lineage links from structured signals: `source_datasets` field + HF dataset links | ✅ | 6 |
+| 5.3 | Lineage links from phrases ("based on SQuAD") matched to known datasets | ⏭️ **Next** | — |
 | 5.4 | Evaluate lineage against the labels: precision and recall | ⏳ | — |
 | 5.5 | Spark job: lineage graph (edges table, Parquet) | ⏳ | — |
 | 5.6 | License conflicts along the graph | ⏳ | — |
@@ -438,6 +438,7 @@ datatrust/
 │   ├── licenses.yaml             ✏️✅ License ID → name + category
 │   ├── license_aliases.yaml      ✅ How people write each license in text + mixed/restricted/custom/none phrases (4.4)
 │   ├── card_sections.yaml        🆕✅ README heading keywords per section
+│   ├── lineage_rules.yaml        🆕✅ Non-parent field values, raw sources, cue phrases (5.2)
 │   ├── license_rules.yaml        ⏳ Which licenses conflict (Step 5)
 │   └── score_weights.yaml        ⏳ Points per trust-score part (Step 6)
 │
@@ -469,7 +470,8 @@ datatrust/
 │   ├── lineage/                  STEP 5a — "built from" family tree
 │   │   ├── __init__.py           ✅
 │   │   ├── make_label_sample.py  🆕✅ Picks 100 datasets (4 groups × 25) for hand labeling (5.1)
-│   │   ├── extract_links.py      ⏳ Parents from YAML (source_datasets) + text links/phrases
+│   │   ├── name_resolver.py      🆕✅ Name → current HF ID (known IDs, cache, HF API redirects) (5.2)
+│   │   ├── extract_links.py      ✅ Parent candidates from source_datasets + HF links (5.2; phrases in 5.3)
 │   │   ├── build_graph.py        ⏳ Links → graph (nodes + edges tables)
 │   │   └── evaluate.py           ⏳ Precision/recall vs the hand-labeled set
 │   │
@@ -534,7 +536,9 @@ datatrust/
 │   ├── spark/__init__.py         🆕✅ Spark tests package (skipped on Windows)
 │   ├── spark/test_clean_metadata_spark.py 🆕✅ 7 tests that run the real Spark job (Docker)
 │   ├── test_make_label_sample.py 🆕✅ 8 tests
-│   └── test_extract_links.py, test_license_conflicts.py, test_duplicates.py,
+│   ├── test_name_resolver.py     🆕✅ 6 tests
+│   ├── test_extract_links.py     ✅ 12 tests
+│   └── test_license_conflicts.py, test_duplicates.py,
 │       test_health.py, test_trust_score.py, test_api.py      ⏳
 │
 ├── docs/
@@ -587,6 +591,8 @@ datatrust/
 | Scoring design | Explainable weighted scores | Step 6 | ⏳ |
 | SQL / DuckDB | Querying Parquet fast (first used in 5.1; the API uses it in Step 7) | Steps 5.1, 7 | 🔄 |
 | Building an evaluation set | Stratified sampling, fixed seeds, written labeling rules, protecting labels | Step 5.1 | ✅ |
+| Entity resolution | Turning written names into canonical IDs (known list → cache → API redirects) | Step 5.2 | ✅ |
+| Candidate generation | Collecting possible answers with their evidence, deciding later with measurements | Step 5.2 | ✅ |
 | API design | FastAPI, Pydantic, CORS, error responses | Step 7 | ⏳ |
 | Frontend | React, Vite, routing, fetching JSON | Step 8 | ⏳ |
 | Badges / SVG | shields.io endpoint badges | Step 8 | ⏳ |
@@ -608,6 +614,9 @@ datatrust/
 | Backoff (exponential) | Waiting longer after each failed try (2s, 4s, 8s…) so a struggling server can recover. |
 | Branch | A separate line of work in Git so `main` always stays working. |
 | Cache (Docker layer) | Docker remembers finished build steps and skips them next time. |
+| Cache (answers) | A saved copy of answers we already got, so we never ask the same question twice. |
+| Candidate | A possible answer (here: a possible parent) kept with its evidence until we decide. |
+| Cue | A word near a link ("based on", "subset") that hints the link means "built from". |
 | `cache()` (Spark) | Keep a computed table in memory so later steps reuse it instead of recomputing it. |
 | `coalesce(1)` (Spark) | Merge all partitions into one before writing, so the output is a single file. (Not the same as `F.coalesce`, which picks the first non-empty value.) |
 | Commit | A saved snapshot of your files with a message. |
@@ -648,6 +657,7 @@ datatrust/
 | Seed (random) | A starting number for a random generator; the same seed always gives the same "random" choice. |
 | Skip (pytest) | A test that is deliberately not run in some environments, and reported as "skipped". |
 | Stratified sample | Picking a fixed number from each group, so every kind of case is tested. |
+| Redirect | When a website sends you from an old address to the new one (HF does this for renamed datasets). |
 | Regex | A mini-language for describing text patterns. |
 | Remote (`origin`) | The online copy of the repo on GitHub. |
 | Schema | The list of columns in a table and the type of each. |
@@ -1137,6 +1147,68 @@ docs: update project handbook for lineage labels
 ```
 
 
+### Step 5.2 — Lineage links from structured signals ✅ (2026-11-26)
+
+**Goal:** for each dataset, collect **candidate parents** from the two most reliable signals — the card's
+`source_datasets` field and `huggingface.co/datasets/...` links — and record how each was found. This step
+only *collects*; Step 5.4 measures which candidates to trust against the labels.
+
+**What the data showed first:**
+- `source_datasets` has 110 distinct values: `original` (166), `extended|wikipedia`, `extended|other-nist`,
+  bare old names (`squad`, `lambada`, `imagenet-1k`), full IDs (`bigcode/the-stack-v2`), even paths
+  (`HuggingFaceFW/fineweb-edu/sample-350BT`).
+- Links also use old **short** names (`huggingface.co/datasets/super_glue`, 29 times) and file paths
+  (`.../resolve/...` 716, `.../blob/...` 706, `.../tree/...` 516).
+- **Key discovery:** the HF API **redirects** old names to current IDs (`squad` → `rajpurkar/squad`,
+  `imagenet-1k` → `ILSVRC/imagenet-1k`, `lambada` → `cimec/lambada`, `wikipedia` → `legacy-datasets/wikipedia`).
+
+**How the code works:**
+- `configs/lineage_rules.yaml` — values that are not parents (`original`, `extended`, `derived`, `other`,
+  `unknown`, any `other-…`), **raw sources** (wikipedia, arxiv, pubmed, pubchem, github, reddit, common crawl —
+  the same rule as the labeling guide), HF page names that are not owners (`viewer`, `docs`), and **cue
+  phrases** ("based on", "subset", "derived", "filtered", "mirror", "re-upload", "version of", …).
+- `datatrust/lineage/name_resolver.py` — `NameResolver.resolve(name)`: (1) our 5,000 known IDs
+  (case-insensitive, no network), (2) a cache, (3) the HF API (`/api/datasets/<name>`, which follows
+  redirects; 401/404 → `None`). Answers are saved to `data/raw/name_resolutions.json` (gitignored) so each
+  name is asked **once**. A broken cache file is ignored.
+- `datatrust/lineage/extract_links.py` (plain Python, no network — it receives a `resolve` function):
+  - `name_from_source_value()` — `extended|squad` → `squad`; drops non-parents and raw sources; keeps only
+    `owner/name` from paths.
+  - `name_from_link()` — handles short links, file paths (`/resolve/`, `/blob/` …), HF pages, and a full stop
+    at the end of a sentence.
+  - `parents_from_source_field()` — always `has_cue = True` (the authors' own structured statement).
+  - `parents_from_hf_links()` — removes code blocks first (examples load the dataset itself); a link is a cue
+    link if its **line** contains a cue phrase; links that resolve to **itself** (including an old owner name)
+    are dropped.
+  - `merge_candidates()` / `extract_links()` — one entry per parent: `parent_id`, `methods`, `evidence`
+    (the line, ≤ 200 chars), `has_cue`.
+- Tests: `tests/test_extract_links.py` (12) with a fake name dictionary; `tests/test_name_resolver.py` (6)
+  with a fake HF session (known IDs, API + cache, missing datasets remembered, broken cache).
+
+**Results on the 3,041 real, documented datasets** (not compared with the labels — that is Step 5.4):
+724 have ≥ 1 candidate, 356 have a cued candidate; **2,239 candidate links, only 641 cued**; methods: hf_link
+2,201, source_field 73. 896 names were looked up on HF (64 not found). The HF rate limit was hit once and the
+client waited 88 s by itself. Most frequent "parents" include `HuggingFaceFW/fineweb` (22) and the
+`PhysInOneP01…P16` repos (14–15 each) — a family of **sibling** repos linking each other without any cue,
+which is why the cue flag exists.
+
+**Commands:**
+```
+pytest            # 121 passed, 1 skipped
+ruff check .
+```
+(The real-data run used a one-off script; Step 5.5 turns it into a proper Spark job.)
+
+**Commits (6):**
+```
+feat: add lineage rules config
+feat: add dataset name resolver with cache
+test: add name resolver tests
+feat: extract parent candidates from source field and HF links
+test: add link extraction tests
+docs: update project handbook for step 5.2
+```
+
 ### Progress report / handbook (2026-11-05)
 
 - Commit `docs: add progress report` added `docs/PROGRESS.md`.
@@ -1156,7 +1228,7 @@ git status        # must say "nothing to commit, working tree clean"
 
 | Step | Goal | Main files |
 |---|---|---|
-| **5.2–5.9** | Lineage links (structured, then phrases), evaluation vs labels, lineage graph job, license conflicts, MinHash LSH near-duplicates, health checks, merge + tag `v0.2.0` (see [Step 5 sub-steps](#step-5-sub-steps)) | `lineage/`, `checks/` |
+| **5.3–5.9** | Lineage links from phrases, evaluation vs labels, lineage graph job, license conflicts, MinHash LSH near-duplicates, health checks, merge + tag `v0.2.0` (see [Step 5 sub-steps](#step-5-sub-steps)) | `lineage/`, `checks/` |
 | 6 | Trust score + "why this score" | `scoring/`, `score_weights.yaml` |
 | 7 | FastAPI API + legal notice | `api/` |
 | 8 | React website + badge | `web/`, `export/` |
@@ -1199,6 +1271,9 @@ From the top 5,000 datasets (collected 2026-10-18):
   **1,501 (30%)** had not been updated for over a year; the oldest update was 1,930 days earlier.
 - **Access:** 148 datasets are gated (121 automatic approval, 27 manual approval).
 - **Lineage field:** 268 datasets fill `source_datasets`, often with just `["original"]` (meaning not derived).
+- **Lineage candidates (Step 5.2):** 724 of 3,041 real datasets have ≥ 1 structured candidate parent;
+  2,239 candidate links, only 641 on a line with a "built from" cue; sibling families (e.g. `PhysInOneP01…P16`)
+  link each other heavily without cues.
 - **Lineage signals (Step 5.1):** of 3,041 real, documented datasets, 78 name real parents in `source_datasets`,
   220 link to another HF dataset in their description/sources, 303 use "based on"-style phrases.
 - **Not real datasets (Step 4.6):** 1,689 of the top 5,000 (**34%**) are flagged `likely_not_a_dataset`, and they
@@ -1235,6 +1310,12 @@ and only about 1 in 3 has a clearly usable license."*
   25 per group does not match the real mix of datasets (most real datasets have no signal).
 - The labeling sampler only looked at description/sources sections; 4 "no_signal" datasets still have
   parents (links elsewhere in the card), so group names describe the sampler, not the truth.
+- Name resolution only knows our 5,000 IDs plus what the HF API answers; it needs the network the first
+  time (then the cache), and deleted datasets resolve to nothing, so links to them are dropped.
+- A link's cue is judged on its **line** only; a cue in the previous sentence is missed, and a cue word
+  like "source" can appear on a line that is not about lineage.
+- I (Claude) read the gold cards in 5.1 before writing these rules, so the rules could be unconsciously
+  shaped by them; Step 5.4's numbers should be read with that in mind.
 
 ## 28. Side work: PySpark on Windows for practice
 
@@ -1274,6 +1355,9 @@ on `Path`. These come from community repos (third-party binaries — your choice
 - You asked me to do the labeling; you chose "Claude labels all 100" and to keep running commits yourself.
 - Labeled all 100 rows from the collected cards, checked 82 parent IDs on HF (5 deleted, kept with notes),
   added the rules decided while labeling to the guide, and marked the set as AI-labeled everywhere.
+- Explained where DuckDB is used (only `make_label_sample.py` so far; the API in Step 7).
+- Step 5.2 done: lineage rules config, name resolver (HF API redirects + cache), structured link extractor,
+  18 tests (121 total). On real data: 2,239 candidate links, 641 with cues.
 
 ### 2026-11-23
 - Questions: cloud use (only free services: GitHub, HF Hub/Spaces/dataset repo, Cloudflare, shields.io)
