@@ -15,17 +15,17 @@ _Last updated: 2026-11-28_
 | | |
 |---|---|
 | **Project** | DataTrust — a trust report (0–100 score) for every Hugging Face dataset |
-| **Current step** | Step 5 — checks (5.1–5.6b ✅; 5.7 next: near-duplicates with MinHash LSH) |
+| **Current step** | Step 5 — checks (5.1–5.7a ✅; 5.7b next: Spark MinHash LSH job) |
 | **Current branch** | `feature/lineage` (create it first — see Step 5.1), branched from `main` at `e0fa46f` |
-| **Tests** | Windows: 172 passed + 3 Spark files skipped · Docker: 190 passed (incl. 18 Spark tests) · lint clean |
+| **Tests** | Windows: 187 passed + 3 Spark files skipped · Docker: 190 passed before 5.7a (incl. 18 Spark tests) · lint clean |
 | **Data collected** | Top 5,000 HF datasets by downloads + 5,000 README cards (54.5 MB, 2026-10-18) |
 | **Clean data** | `data/clean/datasets.parquet` — 5,000 rows, 34 columns (incl. `likely_not_a_dataset`), 2.3 MB |
 | **Last version tag** | **`v0.1.0`** on `1ee7d7d` — data pipeline (collect + clean). Next: `v0.2.0` after Step 5 |
-| **Next action** | You: 3 commits for Step 5.6b. Then Step 5.7 — near-duplicates with Spark MinHash LSH |
+| **Next action** | You: 4 commits for Step 5.7a. Then Step 5.7b — the Spark MinHash LSH job |
 
 ### Waiting on you
-- [ ] Make the 3 commits for Step 5.6b
-      (see [Step 5.6b](#step-56b--license-conflicts-in-spark-practice--2026-11-28)).
+- [ ] Make the 4 commits for Step 5.7a
+      (see [Step 5.7a](#step-57a--card-text--shingles--jaccard-plain-python--2026-11-28)).
 - [ ] Optional: create the GitHub Release for `v0.1.0` (Releases → Draft a new release → tag `v0.1.0`).
 - [ ] Decide which optional AI features to include ([section 30](#30-rag-mcp-and-embeddings-in-datatrust)).
 - [ ] Later (after Step 10): decide whether to add an optional AWS or Google Cloud "mirror" ([section 25](#25-steps-still-to-do)).
@@ -303,7 +303,9 @@ Tests are written **alongside** every step; Step 9 adds automation (CI), coverag
 | 5.5 | Spark job: lineage graph (edges table, Parquet) | ✅ | 6 |
 | 5.6 | License conflicts along the graph | ✅ | 4 |
 | 5.6b | Same check in Spark (broadcast joins, rules as data), compared with DuckDB | ✅ | 3 |
-| 5.7 | Near-duplicates with Spark MinHash LSH | ⏭️ **Next** | — |
+| 5.7a | Near-duplicates: card text → shingles + Jaccard (plain Python reference) | ✅ | 4 |
+| 5.7b | Near-duplicates: Spark job (boilerplate, `MinHashLSH`, `approxSimilarityJoin`) | ⏭️ **Next** | — |
+| 5.7c | Near-duplicates: original vs copy, credited or not | ⏳ | — |
 | 5.8 | Health checks (stale/abandoned, documentation gaps) | ⏳ | — |
 | 5.9 | Push, PR, merge, tag `v0.2.0` | ⏳ | — |
 | (opt.) | AI extras from [section 30](#30-rag-mcp-and-embeddings-in-datatrust): similar datasets, RAG lineage experiment | undecided | — |
@@ -491,7 +493,8 @@ datatrust/
 │   │   ├── __init__.py           ✅
 │   │   ├── license_conflicts.py  ✅ Check every edge's licenses; DuckDB job (5.6)
 │   │   ├── license_conflicts_spark.py ✅ Same check in Spark, compared with DuckDB (5.6b)
-│   │   ├── duplicates.py         ⏳ Spark MinHash LSH near-duplicates
+│   │   ├── card_text.py          ✅ Card → shingles, Jaccard; reference for the Spark job (5.7a)
+│   │   ├── duplicates.py         ⏳ Spark MinHash LSH near-duplicates (5.7b)
 │   │   └── health.py             ⏳ Last update, missing sections, abandoned
 │   │
 │   ├── scoring/                  STEP 6
@@ -558,6 +561,7 @@ datatrust/
 │   ├── test_evaluate.py          🆕✅ 12 tests
 │   ├── test_edges.py             🆕✅ 8 tests
 │   ├── test_license_conflicts.py ✅ 14 tests
+│   ├── test_card_text.py         ✅ 15 tests
 │   └── test_duplicates.py,
 │       test_health.py, test_trust_score.py, test_api.py      ⏳
 │
@@ -611,10 +615,11 @@ datatrust/
 | Broadcast joins (Spark) | Copy the small table to every worker; read the plan with `explain()` | Step 5.6b | ✅ |
 | Rules as data, not UDFs | Join a rules table + `when/otherwise` instead of a Python function per row | Step 5.6b | ✅ |
 | Cross-engine checking | Same job in DuckDB and Spark, compared with `exceptAll` | Step 5.6b | ✅ |
+| Text similarity basics | Shingles (word n-grams) and Jaccard similarity; regexes valid in Python and Java | Step 5.7a | ✅ |
 | Testing Spark code | Session fixture, tiny hand-made input files, `collect()`, skipping where Spark is missing | Step 4.6 | ✅ |
 | Heuristic design from data | Comparing candidate rules/thresholds on real data before choosing | Step 4.6 | ✅ |
 | Graph building | Lineage nodes/edges, walking a graph | Step 5 | ⏳ |
-| Similarity search | MinHash LSH for near-duplicates at scale | Step 5 | ⏳ |
+| Similarity search | MinHash LSH for near-duplicates at scale | Step 5.7b | ⏳ |
 | Evaluation metrics | Precision, recall, F1, false alarms on a labeled set; comparing rules fixed in advance | Step 5.4 | ✅ |
 | Error analysis | Grouping every wrong and missed answer by cause before deciding | Step 5.4 | ✅ |
 | Scoring design | Explainable weighted scores | Step 6 | ⏳ |
@@ -679,6 +684,7 @@ datatrust/
 | Fixture (pytest) | Shared setup that tests can ask for by name. |
 | Front matter | The YAML block between the first two `---` lines of a card. |
 | HDFS / Hadoop | A system for spreading files across many computers (not needed here). |
+| Jaccard similarity | Shared items ÷ all items of two sets: 0 = nothing shared, 1 = the same. |
 | JSONL | A file with one JSON object per line. |
 | Left join | Combine two tables by a shared key, keeping every row of the left table even if the right has no match. |
 | Lineage | Which dataset was built from which — the family tree. |
@@ -694,6 +700,7 @@ datatrust/
 | Pull Request (PR) | A GitHub page asking to merge a branch into `main`. |
 | Rate limit | The maximum requests a server allows in a time window (HF: per 5 minutes). |
 | Seed (random) | A starting number for a random generator; the same seed always gives the same "random" choice. |
+| Shingle | A run of N words in a row from a text (here N = 5); copied sentences share shingles. |
 | Skip (pytest) | A test that is deliberately not run in some environments, and reported as "skipped". |
 | Stratified sample | Picking a fixed number from each group, so every kind of case is tested. |
 | Redirect | When a website sends you from an old address to the new one (HF does this for renamed datasets). |
@@ -1524,6 +1531,50 @@ test: add spark tests for license conflicts
 docs: update project handbook for step 5.6b
 ```
 
+### Step 5.7a — Card text → shingles + Jaccard (plain Python) ✅ (2026-11-28)
+
+**Step 5.7 plan (near-duplicates):** we have README cards, not the data files, so a "near-duplicate"
+here means **two datasets whose cards are almost the same text** — usually a re-upload or a mirror.
+- **5.7a** — the rules: clean a card, cut it into shingles, measure Jaccard similarity (plain Python).
+- **5.7b** — the Spark job: boilerplate shingles found with Spark, `HashingTF` → `MinHashLSH` →
+  `approxSimilarityJoin`, exact Jaccard check, pairs written to Parquet; compared with the 5.7a reference.
+- **5.7c** — reading the pairs: which side is the original, and is the copy credited (a lineage edge)?
+
+**What the data showed first** (exploration script, exact Jaccard on 5-word shingles):
+3,047 cards; 483 too short to compare (< 20 shingles); 44 groups of **exactly** identical cards (91 cards).
+Pairs with Jaccard ≥ 0.8: 284 (134 by the same author). Different-author copies at 1.0 include
+`cais/mmlu` = `lighteval/mmlu`, `Salesforce/xlam-function-calling-60k` = `lockon/xlam-function-calling-60k`,
+`princeton-nlp/SWE-bench` = `SWE-bench/SWE-bench` (a move to a new organisation). Between 0.5 and 0.8 there
+were many "same template" pairs (LeRobot robot cards) and "same family" pairs (`imagenet-1k` vs
+`imagenet_sketch`), so the near-duplicate line is set at **0.8**. 185 shingles appear in ≥ 100 cards —
+template text such as "table of contents dataset description".
+
+**How the code works:**
+- `configs/duplicate_rules.yaml` — `shingle_words: 5`, `min_shingles: 20`, `boilerplate_card_share: 0.02`,
+  `keep_jaccard: 0.5`, `duplicate_jaccard: 0.8`, `num_hash_tables: 10`, `seed: 42` (each explained in the file).
+- `datatrust/checks/card_text.py` — the plain-Python **reference** version:
+  - `CLEAN_PATTERNS` — front matter at the top, HTML comments, URLs, HTML tags; written to mean the same in
+    Python and Java, because the Spark job (5.7b) will reuse them.
+  - `WORD_PATTERN_PYTHON` / `WORD_PATTERN_JAVA` — "letters or digits in any language"; the two engines spell
+    Unicode mode differently (`[^\W_]+` vs `(?U)[^\W_]+`).
+  - `load_duplicate_rules()` (checks the numbers), `clean_for_compare()`, `words_of()`, `shingles()` (unique,
+    sorted), `jaccard()` (two empty cards = 0.0, not duplicates), `card_shingles()` (the whole chain).
+- `tests/test_card_text.py` — 15 tests (front matter, comments/links/tags, any language, shingles, 4 Jaccard
+  cases, a copy with a new link still matches, valid patterns, rules file good and bad).
+
+**Commands:**
+```
+pytest                                      # 187 passed, 3 skipped
+```
+
+**Commits (4):**
+```
+feat: add near-duplicate rules
+feat: add card shingles and jaccard similarity
+test: add card text tests
+docs: update project handbook for step 5.7a
+```
+
 ### Progress report / handbook (2026-11-05)
 
 - Commit `docs: add progress report` added `docs/PROGRESS.md`.
@@ -1543,7 +1594,7 @@ git status        # must say "nothing to commit, working tree clean"
 
 | Step | Goal | Main files |
 |---|---|---|
-| **5.7–5.9** | MinHash LSH near-duplicates, health checks, merge + tag `v0.2.0` (see [Step 5 sub-steps](#step-5-sub-steps)) | `lineage/`, `checks/` |
+| **5.7b–5.9** | MinHash LSH near-duplicates (Spark job, then original vs copy), health checks, merge + tag `v0.2.0` (see [Step 5 sub-steps](#step-5-sub-steps)) | `lineage/`, `checks/` |
 | 6 | Trust score + "why this score" | `scoring/`, `score_weights.yaml` |
 | 7 | FastAPI API + legal notice | `api/` |
 | 8 | React website + badge | `web/`, `export/` |
@@ -1586,6 +1637,8 @@ From the top 5,000 datasets (collected 2026-10-18):
   **1,501 (30%)** had not been updated for over a year; the oldest update was 1,930 days earlier.
 - **Access:** 148 datasets are gated (121 automatic approval, 27 manual approval).
 - **Lineage field:** 268 datasets fill `source_datasets`, often with just `["original"]` (meaning not derived).
+- **Near-duplicate cards (Step 5.7a exploration):** 44 groups of identical cards (91 cards); 284 pairs with
+  Jaccard ≥ 0.8, 150 of them by different authors — e.g. `lighteval/mmlu` is a copy of `cais/mmlu`'s card.
 - **License conflicts (Step 5.6):** 13 conflicts on the 654 strong edges (193 ok, 402 parent unknown,
   46 child unknown) — e.g. `allenai/tulu-3-sft-mixture` (ODC-By) built from `HuggingFaceH4/no_robots` (CC BY-NC).
 - **Lineage graph (Step 5.5):** 2,303 edges (654 strong in 364 datasets, 1,649 weak); about half of the strong
@@ -1652,6 +1705,8 @@ and only about 1 in 3 has a clearly usable license."*
   a parent with several licenses is judged by its strictest one (can be too strict, e.g. LoquaciousSet).
 - 402 of 654 strong edges cannot be checked (parent outside our collection or with unknown license).
   Possible improvement: fetch licenses of outside parents in `refresh_names` (the API call already returns them).
+- Near-duplicates compare **README text only**, not the data files: two datasets with different cards but the
+  same data are missed, and a copied card does not prove copied data. 483 cards are too short to compare.
 
 ## 28. Side work: PySpark on Windows for practice
 
@@ -1717,6 +1772,9 @@ on `Path`. These come from community repos (third-party binaries — your choice
   jobs from 5.7 on (saved in section 9); the Spark topics planned for 5.7, 5.8 and 6 were listed.
 - Step 5.6b done: the license check in Spark (broadcast joins, rules table, `when`, `explain`),
   5 Spark tests (Docker 190 passed). Same answer as DuckDB: 0 differing rows.
+- Explained Step 5.6b in very simple words (Duck and Sparky doing the same homework).
+- Step 5.7 planned in 3 sub-steps after exploring the cards (we compare README text, not data files).
+- Step 5.7a done: duplicate rules, `card_text.py` (shingles + Jaccard), 15 tests (187 total).
 
 ### 2026-11-23
 - Questions: cloud use (only free services: GitHub, HF Hub/Spaces/dataset repo, Cloudflare, shields.io)
