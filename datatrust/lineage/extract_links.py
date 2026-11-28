@@ -1,7 +1,8 @@
 """
-extract_links.py — finds candidate PARENT datasets of one dataset from two structured signals:
+extract_links.py — finds candidate PARENT datasets of one dataset from three signals:
   1. the card's source_datasets field        e.g. "extended|squad" -> rajpurkar/squad
   2. huggingface.co/datasets/... links       e.g. ".../bigcode/the-stack" -> bigcode/the-stack
+  3. names in sentences (Step 5.3)           e.g. "translated version of SQuAD" -> rajpurkar/squad
 
 Every candidate records HOW it was found (method), the line it came from (evidence), and whether
 that line contains a "built from" word (has_cue). This step only COLLECTS candidates; Step 5.4
@@ -10,7 +11,8 @@ measures which ones to trust, against the labels in data/labels/lineage_gold.csv
 Plain Python (no Spark, no network): names are turned into IDs by a `resolve` function passed in
 (in real runs that is NameResolver.resolve; in tests a simple dictionary).
 
-Imports / uses: configs/lineage_rules.yaml, PyYAML, datatrust/config.py (PROJECT_ROOT)
+Imports / uses: configs/lineage_rules.yaml, PyYAML, datatrust/config.py (PROJECT_ROOT),
+                datatrust/lineage/phrase_links.py (signal 3)
 Used by: tests/test_extract_links.py; later the lineage evaluation (5.4) and graph job (5.5)
 """
 
@@ -19,6 +21,7 @@ import re
 import yaml
 
 from datatrust.config import PROJECT_ROOT
+from datatrust.lineage.phrase_links import find_phrase_mentions
 
 RULES_FILE = PROJECT_ROOT / "configs" / "lineage_rules.yaml"
 EVIDENCE_CHARS = 200
@@ -35,12 +38,19 @@ CODE_BLOCK = re.compile(r"```.*?```", re.DOTALL)
 
 # Reads configs/lineage_rules.yaml and lowercases every list for easy comparison.
 # Inputs: path — the rules file.
-# Returns: dict of lists: skip_source_values, skip_source_prefixes, raw_source_names,
-#          reserved_link_owners, cue_phrases.
+# Returns: dict: lists (skip_source_values, skip_source_prefixes, raw_source_names,
+#          reserved_link_owners, cue_phrases, phrase_cues, generic_names) and
+#          numbers (phrase_window_words) kept as they are.
 def load_lineage_rules(path=RULES_FILE):
     with open(path, encoding="utf-8") as file:
         raw = yaml.safe_load(file)
-    return {key: [str(value).lower() for value in values] for key, values in raw.items()}
+    rules = {}
+    for key, value in raw.items():
+        if isinstance(value, list):
+            rules[key] = [str(item).lower() for item in value]
+        else:
+            rules[key] = value
+    return rules
 
 
 # Turns one source_datasets value into a dataset name to resolve, or None if it names no parent.
@@ -151,11 +161,24 @@ def merge_candidates(candidates):
     return sorted(merged.values(), key=lambda entry: entry["parent_id"].lower())
 
 
-# The main function: all structured parent candidates for one dataset.
+# Signal 3 (Step 5.3): parents named in sentences after a "built from" phrase, without a link.
+# A cue phrase is required to find them at all, so has_cue is always True.
+# Inputs: card_text — README; self_id — this dataset; name_index — from
+#         phrase_links.build_name_index(); rules — from load_lineage_rules().
+# Returns: list of candidates.
+def parents_from_phrases(card_text, self_id, name_index, rules):
+    mentions = find_phrase_mentions(card_text, self_id, name_index, rules)
+    return [make_candidate(parent_id, "phrase", evidence, True) for parent_id, evidence in mentions]
+
+
+# The main function: all parent candidates for one dataset.
 # Inputs: self_id — this dataset's ID; source_values — its source_datasets field;
-#         card_text — its README; resolve — name -> ID function; rules — load_lineage_rules().
+#         card_text — its README; resolve — name -> ID function; rules — load_lineage_rules();
+#         name_index — from phrase_links.build_name_index(), or None to skip signal 3.
 # Returns: list of dicts with parent_id, methods, evidence, has_cue.
-def extract_links(self_id, source_values, card_text, resolve, rules):
+def extract_links(self_id, source_values, card_text, resolve, rules, name_index=None):
     candidates = parents_from_source_field(source_values, self_id, resolve, rules)
     candidates += parents_from_hf_links(card_text, self_id, resolve, rules)
+    if name_index is not None:
+        candidates += parents_from_phrases(card_text, self_id, name_index, rules)
     return merge_candidates(candidates)
