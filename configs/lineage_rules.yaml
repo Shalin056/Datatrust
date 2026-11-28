@@ -1,0 +1,62 @@
+# lineage_rules.yaml — settings for finding "built from" links (dataset lineage).
+# Read by: datatrust/lineage/extract_links.py
+# The rules follow data/labels/LABELING_GUIDE.md, so the detector and the labels agree on
+# what a "parent" is.
+
+# Values in a card's source_datasets field that do NOT name a parent dataset.
+skip_source_values:
+  - original      # "this data is new"
+  - extended      # the word alone, with no dataset after it
+  - derived
+  - other
+  - unknown
+
+# By HF's convention, "other-xyz" means a source that is NOT on Hugging Face.
+skip_source_prefixes:
+  - other-
+
+# Raw sources are external (not parent datasets), even when HF has a copy of them.
+raw_source_names:
+  - wikipedia
+  - arxiv
+  - pubmed
+  - pubchem
+  - github
+  - reddit
+  - common_crawl
+  - commoncrawl
+
+# First path parts of huggingface.co/datasets/... links that are HF pages, not dataset owners.
+reserved_link_owners:
+  - viewer
+  - docs
+
+# Words on the same line as a link that suggest "built from" (not just "see also").
+# Used to mark each link as has_cue = True/False; Step 5.4 measures whether that helps.
+cue_phrases:
+  - based on
+  - derived
+  - subset
+  - built from
+  - built on
+  - version of
+  - translated
+  - translation of
+  - filtered
+  - extracted
+  - sourced
+  - source
+  - upstream
+  - mirror
+  - re-upload
+  - reupload
+  - repack
+  - copy of
+  - created from
+  - collected from
+  - taken from
+  - processed
+  - adapted
+  - curated from
+  - extension of
+  - original
