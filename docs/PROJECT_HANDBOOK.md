@@ -15,17 +15,17 @@ _Last updated: 2026-11-27_
 | | |
 |---|---|
 | **Project** | DataTrust — a trust report (0–100 score) for every Hugging Face dataset |
-| **Current step** | Step 5 — checks (5.1–5.5 ✅; 5.6 next: license conflicts along the graph) |
+| **Current step** | Step 5 — checks (5.1–5.6 ✅; 5.7 next: near-duplicates with MinHash LSH) |
 | **Current branch** | `feature/lineage` (create it first — see Step 5.1), branched from `main` at `e0fa46f` |
-| **Tests** | Windows: 158 passed + 2 Spark files skipped · Docker: 171 passed (incl. 13 Spark tests) · lint clean |
+| **Tests** | Windows: 172 passed + 2 Spark files skipped · Docker: 171 passed before 5.6 (incl. 13 Spark tests) · lint clean |
 | **Data collected** | Top 5,000 HF datasets by downloads + 5,000 README cards (54.5 MB, 2026-10-18) |
 | **Clean data** | `data/clean/datasets.parquet` — 5,000 rows, 34 columns (incl. `likely_not_a_dataset`), 2.3 MB |
 | **Last version tag** | **`v0.1.0`** on `1ee7d7d` — data pipeline (collect + clean). Next: `v0.2.0` after Step 5 |
-| **Next action** | You: 6 commits for Step 5.5. Then Step 5.6 — license conflicts along the graph |
+| **Next action** | You: 4 commits for Step 5.6. Then Step 5.7 — near-duplicates with Spark MinHash LSH |
 
 ### Waiting on you
-- [ ] Make the 6 commits for Step 5.5
-      (see [Step 5.5](#step-55--the-lineage-graph-spark-job--2026-11-27)).
+- [ ] Make the 4 commits for Step 5.6
+      (see [Step 5.6](#step-56--license-conflicts-along-the-graph--2026-11-27)).
 - [ ] Optional: create the GitHub Release for `v0.1.0` (Releases → Draft a new release → tag `v0.1.0`).
 - [ ] Decide which optional AI features to include ([section 30](#30-rag-mcp-and-embeddings-in-datatrust)).
 - [ ] Later (after Step 10): decide whether to add an optional AWS or Google Cloud "mirror" ([section 25](#25-steps-still-to-do)).
@@ -298,8 +298,8 @@ Tests are written **alongside** every step; Step 9 adds automation (CI), coverag
 | 5.3 | Lineage links from phrases ("based on SQuAD") matched to known datasets | ✅ | 5 |
 | 5.4 | Evaluate lineage against the labels: precision and recall | ✅ | 4 |
 | 5.5 | Spark job: lineage graph (edges table, Parquet) | ✅ | 6 |
-| 5.6 | License conflicts along the graph | ⏭️ **Next** | — |
-| 5.7 | Near-duplicates with Spark MinHash LSH | ⏳ | — |
+| 5.6 | License conflicts along the graph | ✅ | 4 |
+| 5.7 | Near-duplicates with Spark MinHash LSH | ⏭️ **Next** | — |
 | 5.8 | Health checks (stale/abandoned, documentation gaps) | ⏳ | — |
 | 5.9 | Push, PR, merge, tag `v0.2.0` | ⏳ | — |
 | (opt.) | AI extras from [section 30](#30-rag-mcp-and-embeddings-in-datatrust): similar datasets, RAG lineage experiment | undecided | — |
@@ -401,6 +401,7 @@ docker compose run --rm pipeline python -m datatrust.pipelines.clean_metadata   
 python -m datatrust.lineage.refresh_names        # network: resolve names for lineage (cache file)
 docker compose run --rm pipeline python -m datatrust.lineage.build_graph        # → data/output/lineage_edges.parquet
 python -m datatrust.lineage.evaluate              # lineage precision/recall vs the labels
+python -m datatrust.checks.license_conflicts      # → data/output/license_conflicts.parquet (DuckDB)
 docker compose run --rm pipeline pytest                    # ALL tests incl. Spark tests (Windows skips them)
 docker compose run --rm pipeline python -c "import pyspark; print(pyspark.__version__)"
 
@@ -442,7 +443,7 @@ datatrust/
 │   ├── license_aliases.yaml      ✅ How people write each license in text + mixed/restricted/custom/none phrases (4.4)
 │   ├── card_sections.yaml        🆕✅ README heading keywords per section
 │   ├── lineage_rules.yaml        🆕✅ Non-parent values, raw sources, cues (5.2); phrase cues, generic names (5.3)
-│   ├── license_rules.yaml        ⏳ Which licenses conflict (Step 5)
+│   ├── license_rules.yaml        ✅ Which parent/child license categories conflict, with reasons (5.6)
 │   └── score_weights.yaml        ⏳ Points per trust-score part (Step 6)
 │
 ├── datatrust/                    The main Python package
@@ -482,7 +483,8 @@ datatrust/
 │   │   └── evaluate.py           ✅ Precision/recall of 5 rules vs the AI-made labels (5.4)
 │   │
 │   ├── checks/                   STEP 5b–d — other trust checks
-│   │   ├── license_conflicts.py  ⏳ Walk the graph, flag conflicts
+│   │   ├── __init__.py           ✅
+│   │   ├── license_conflicts.py  ✅ Check every edge's licenses; DuckDB job (5.6)
 │   │   ├── duplicates.py         ⏳ Spark MinHash LSH near-duplicates
 │   │   └── health.py             ⏳ Last update, missing sections, abandoned
 │   │
@@ -517,7 +519,7 @@ datatrust/
 ├── data/                         Data (big files NOT in Git)
 │   ├── raw/                      ✅ datasets.jsonl + cards.jsonl (gitignored, 54.5 MB)
 │   ├── clean/                    ✅ datasets.parquet (5,000 rows, 34 columns, 2.3 MB, gitignored)
-│   ├── output/                   ✅ lineage_edges.parquet (2,303 edges, 5.5); scores/reports later (gitignored)
+│   ├── output/                   ✅ lineage_edges.parquet (5.5), license_conflicts.parquet (5.6); scores later (gitignored)
 │   ├── samples/                  ✅ folder (small committed samples later)
 │   └── labels/                   ✅ LABELING_GUIDE.md + lineage_gold.csv (100 rows, labels to fill) — committed
 │
@@ -548,7 +550,8 @@ datatrust/
 │   ├── test_phrase_links.py      🆕✅ 17 tests
 │   ├── test_evaluate.py          🆕✅ 12 tests
 │   ├── test_edges.py             🆕✅ 8 tests
-│   └── test_license_conflicts.py, test_duplicates.py,
+│   ├── test_license_conflicts.py ✅ 14 tests
+│   └── test_duplicates.py,
 │       test_health.py, test_trust_score.py, test_api.py      ⏳
 │
 ├── docs/
@@ -596,6 +599,8 @@ datatrust/
 | Cross-row rules with Spark | `groupBy` + `agg` per author, joined back to every row | Step 4.6 | ✅ |
 | Graph data as tables | An edge list (child → parent) in Parquet, built with a UDF returning lists + `explode` | Step 5.5 | ✅ |
 | Separating network from computation | An online step fills a cache; the Spark job runs offline | Step 5.5 | ✅ |
+| License compatibility rules | Parent/child license category rules with user-facing reasons | Step 5.6 | ✅ |
+| Choosing the tool by data size | DuckDB for small joins, Spark for heavy jobs | Step 5.6 | ✅ |
 | Testing Spark code | Session fixture, tiny hand-made input files, `collect()`, skipping where Spark is missing | Step 4.6 | ✅ |
 | Heuristic design from data | Comparing candidate rules/thresholds on real data before choosing | Step 4.6 | ✅ |
 | Graph building | Lineage nodes/edges, walking a graph | Step 5 | ⏳ |
@@ -643,6 +648,7 @@ datatrust/
 | DataFrame | A table with named columns that Spark spreads across CPU cores. |
 | DuckDB | A small SQL database engine that runs inside Python and reads Parquet files directly. |
 | Edge (graph) | One link in a graph; here "child dataset → parent dataset". |
+| License conflict | A child dataset's license allows something its parent's license forbids. |
 | Edge list | A table with one row per edge — the simplest way to store a graph. |
 | Embedding | A list of numbers that represents the *meaning* of a text, so similar texts get similar numbers. |
 | Gold labels | Answers checked by a human, used as the "truth" to measure a program's accuracy. |
@@ -1410,6 +1416,59 @@ test: add Spark tests for the lineage graph
 docs: update project handbook for step 5.5
 ```
 
+### Step 5.6 — License conflicts along the graph ✅ (2026-11-27)
+
+**Goal:** for every lineage edge child → parent, check whether the child's license breaks the parent's —
+e.g. the parent is **non-commercial** but the child says **MIT**. Results:
+`data/output/license_conflicts.parquet`.
+
+**What the data showed first** (license categories on the 654 strong edges): permissive → permissive 152
+(fine); possible conflicts such as non-commercial → permissive (5) and share-alike → permissive (6); and 320
+strong edges to parents **outside** our collection, whose license we do not know.
+
+**How the code works:**
+- `configs/license_rules.yaml` — `unknown_categories` (custom, unclear, missing: cannot be checked) and, per
+  **parent** category, which **child** categories conflict and the plain-English reason shown to users:
+  - non_commercial → child must not allow commercial use;
+  - no_derivatives → no derived dataset may be shared;
+  - share_alike → derived data must keep the same share-alike license;
+  - restricted_use → use restrictions must be passed on.
+  Permissive and public-domain parents never conflict (attribution cannot be checked from a card). A child
+  that is **stricter** than its parent is fine.
+- `datatrust/checks/license_conflicts.py`:
+  - `load_conflict_rules()` — fails loudly on a misspelled category (checked against `CATEGORY_ORDER`).
+  - `check_edge()` → `conflict` (+ reason), `ok`, `parent_unknown` (outside parent or unknown license), or
+    `child_unknown`. Unknown is **never** reported as ok.
+  - `read_edges_with_licenses()` — one **DuckDB** query: edges joined with the clean table twice (child and
+    parent; LEFT join for the parent, which may be outside the collection).
+  - `check_all()`, `write_results()` (DuckDB `COPY … TO … (FORMAT parquet)`), `print_summary()`.
+  - **Why DuckDB, not Spark:** it is a join of ~2,300 rows; DuckDB does it in about a second on Windows.
+    Spark is kept for the heavy jobs — picking the tool by data size is part of the design.
+- `tests/test_license_conflicts.py` — 14 tests (10 parent/child pairs, reason text, unknowns, a typo in the
+  rules file, writing and reading back Parquet).
+
+**Results (real data):** 2,303 edges checked. **Strong edges: 13 conflicts**, 193 ok, 402 parent unknown,
+46 child unknown. (Weak edges: 61 conflicts — never shown as warnings.) Examples of strong conflicts:
+`allenai/tulu-3-sft-mixture` (ODC-By) ← `HuggingFaceH4/no_robots` (CC BY-NC 4.0);
+`m-a-p/CodeFeedback-Filtered-Instruction` (Apache-2.0) ← `nickrosh/Evol-Instruct-Code-80k-v1` (CC BY-NC-SA 4.0);
+`joelniklaus/MultiLegalPile_Wikipedia_Filtered` (CC BY 4.0) ← `joelniklaus/Multi_Legal_Pile` (CC BY-NC-SA 4.0).
+Probably too strict: `speechbrain/LoquaciousSet` ← `MLCommons/peoples_speech`, whose several licenses are
+reduced to the strictest (share-alike) by the Step 4.2 rule.
+
+**Commands:**
+```
+pytest                                      # 172 passed, 2 skipped
+python -m datatrust.checks.license_conflicts
+```
+
+**Commits (4):**
+```
+feat: add license conflict rules
+feat: check license conflicts along lineage edges
+test: add license conflict tests
+docs: update project handbook for step 5.6
+```
+
 ### Progress report / handbook (2026-11-05)
 
 - Commit `docs: add progress report` added `docs/PROGRESS.md`.
@@ -1429,7 +1488,7 @@ git status        # must say "nothing to commit, working tree clean"
 
 | Step | Goal | Main files |
 |---|---|---|
-| **5.6–5.9** | License conflicts along strong edges, MinHash LSH near-duplicates, health checks, merge + tag `v0.2.0` (see [Step 5 sub-steps](#step-5-sub-steps)) | `lineage/`, `checks/` |
+| **5.7–5.9** | MinHash LSH near-duplicates, health checks, merge + tag `v0.2.0` (see [Step 5 sub-steps](#step-5-sub-steps)) | `lineage/`, `checks/` |
 | 6 | Trust score + "why this score" | `scoring/`, `score_weights.yaml` |
 | 7 | FastAPI API + legal notice | `api/` |
 | 8 | React website + badge | `web/`, `export/` |
@@ -1472,6 +1531,8 @@ From the top 5,000 datasets (collected 2026-10-18):
   **1,501 (30%)** had not been updated for over a year; the oldest update was 1,930 days earlier.
 - **Access:** 148 datasets are gated (121 automatic approval, 27 manual approval).
 - **Lineage field:** 268 datasets fill `source_datasets`, often with just `["original"]` (meaning not derived).
+- **License conflicts (Step 5.6):** 13 conflicts on the 654 strong edges (193 ok, 402 parent unknown,
+  46 child unknown) — e.g. `allenai/tulu-3-sft-mixture` (ODC-By) built from `HuggingFaceH4/no_robots` (CC BY-NC).
 - **Lineage graph (Step 5.5):** 2,303 edges (654 strong in 364 datasets, 1,649 weak); about half of the strong
   parents (320 of 654) are datasets outside our top-5,000 list. Most-used parent: `HuggingFaceFW/fineweb` (16).
 - **Lineage accuracy (Step 5.4, against AI-made labels):** chosen rule `field_cued_links` — precision 0.76,
@@ -1531,6 +1592,11 @@ and only about 1 in 3 has a clearly usable license."*
   NOT applied, because tuning on the test answers would inflate the score — they need new labels first.
 - The graph job runs offline from the name cache: names never looked up by `refresh_names` are dropped, so
   run `refresh_names` after every new collection. Parents outside our collection have no license info yet.
+- License conflicts use **categories**, not exact licenses: a `cc-by-nd-4.0` child (which allows commercial
+  use) of a non-commercial parent is not flagged; two different share-alike licenses count as compatible;
+  a parent with several licenses is judged by its strictest one (can be too strict, e.g. LoquaciousSet).
+- 402 of 654 strong edges cannot be checked (parent outside our collection or with unknown license).
+  Possible improvement: fetch licenses of outside parents in `refresh_names` (the API call already returns them).
 
 ## 28. Side work: PySpark on Windows for practice
 
@@ -1585,6 +1651,10 @@ on `Path`. These come from community repos (third-party binaries — your choice
 - Explained Step 5.4 in very simple words; fixed a count in the report (LongBench misses 8, not 7).
 - Step 5.5 done: edges module (strong/weak), name-refresh step, Spark lineage graph job, 14 tests;
   Docker image rebuilt. Real graph: 2,303 edges (654 strong).
+- Helped with a Docker Desktop engine error (500 on `_ping`): restart Docker Desktop / `wsl --shutdown`.
+- Explained Step 5.5 in very simple words.
+- Step 5.6 done: license conflict rules, DuckDB conflict check, 14 tests (172 total).
+  13 conflicts on strong edges; 402 strong edges cannot be checked (unknown parent license).
 
 ### 2026-11-23
 - Questions: cloud use (only free services: GitHub, HF Hub/Spaces/dataset repo, Cloudflare, shields.io)
