@@ -6,7 +6,7 @@ how we work, every step we have done (with the exact commands), what we found, a
 **This document is updated at the end of every work session.** Newest session is at the top of the
 [Session log](#29-session-log).
 
-_Last updated: 2026-11-27_
+_Last updated: 2026-11-28_
 
 ---
 
@@ -15,17 +15,17 @@ _Last updated: 2026-11-27_
 | | |
 |---|---|
 | **Project** | DataTrust — a trust report (0–100 score) for every Hugging Face dataset |
-| **Current step** | Step 5 — checks (5.1–5.6 ✅; 5.7 next: near-duplicates with MinHash LSH) |
+| **Current step** | Step 5 — checks (5.1–5.6b ✅; 5.7 next: near-duplicates with MinHash LSH) |
 | **Current branch** | `feature/lineage` (create it first — see Step 5.1), branched from `main` at `e0fa46f` |
-| **Tests** | Windows: 172 passed + 2 Spark files skipped · Docker: 171 passed before 5.6 (incl. 13 Spark tests) · lint clean |
+| **Tests** | Windows: 172 passed + 3 Spark files skipped · Docker: 190 passed (incl. 18 Spark tests) · lint clean |
 | **Data collected** | Top 5,000 HF datasets by downloads + 5,000 README cards (54.5 MB, 2026-10-18) |
 | **Clean data** | `data/clean/datasets.parquet` — 5,000 rows, 34 columns (incl. `likely_not_a_dataset`), 2.3 MB |
 | **Last version tag** | **`v0.1.0`** on `1ee7d7d` — data pipeline (collect + clean). Next: `v0.2.0` after Step 5 |
-| **Next action** | You: 4 commits for Step 5.6. Then Step 5.7 — near-duplicates with Spark MinHash LSH |
+| **Next action** | You: 3 commits for Step 5.6b. Then Step 5.7 — near-duplicates with Spark MinHash LSH |
 
 ### Waiting on you
-- [ ] Make the 4 commits for Step 5.6
-      (see [Step 5.6](#step-56--license-conflicts-along-the-graph--2026-11-27)).
+- [ ] Make the 3 commits for Step 5.6b
+      (see [Step 5.6b](#step-56b--license-conflicts-in-spark-practice--2026-11-28)).
 - [ ] Optional: create the GitHub Release for `v0.1.0` (Releases → Draft a new release → tag `v0.1.0`).
 - [ ] Decide which optional AI features to include ([section 30](#30-rag-mcp-and-embeddings-in-datatrust)).
 - [ ] Later (after Step 10): decide whether to add an optional AWS or Google Cloud "mirror" ([section 25](#25-steps-still-to-do)).
@@ -197,7 +197,7 @@ exactly *why* a dataset got its score.
 | **Docker / Docker Compose** | Packaged Linux "boxes" | Run Spark the same way on Windows, CI, and servers | 4+ |
 | **PySpark 4.1.3 + Java 17** | Big-data engine | Cleaning and the heavy checks (duplicates) | 4–5 |
 | **Parquet** | Compressed column file format | Fast, typed tables for clean data and outputs | 4+ |
-| **DuckDB** | Small, fast SQL engine | API queries over Parquet | 7 |
+| **DuckDB** | Small, fast SQL engine | Label sample (5.1), small reads (5.4, 5.5), license check (5.6), API queries over Parquet | 5, 7 |
 | **FastAPI + Pydantic** | Web API framework + data shapes | The public JSON API | 7 |
 | **React (Vite)** | Website framework + build tool | Search page and report pages | 8 |
 | **shields.io endpoint badges** | Free badge service | Embeddable README badge | 8 |
@@ -216,6 +216,9 @@ exactly *why* a dataset got its score.
 - **Where Spark earns its place:** near-duplicate detection. Comparing every dataset with every other
   is ~10¹⁰ pairs for 100k datasets. Spark's **MinHash LSH** finds "probably similar" pairs without comparing all of them.
 - **Honest note:** for the cleaning step alone, DuckDB would be just as good. We still use Spark so the pipeline uses one tool.
+- **Learning Spark is a main goal of this project** (decided 2026-11-28): from Step 5.7 on, pipeline jobs are
+  Spark jobs that practice a new Spark idea each time; DuckDB only for tiny checks. Step 5.6 has both versions
+  (DuckDB 5.6, Spark 5.6b) and they are compared row by row.
 - **Windows:** Spark on plain Windows needs extra Hadoop helper files (`winutils.exe`), so Spark runs **inside Docker**.
 - Line for the README: *"I evaluated HDFS and decided it wasn't needed at this data size; Spark reads Parquet from local disk or object storage."*
 
@@ -299,6 +302,7 @@ Tests are written **alongside** every step; Step 9 adds automation (CI), coverag
 | 5.4 | Evaluate lineage against the labels: precision and recall | ✅ | 4 |
 | 5.5 | Spark job: lineage graph (edges table, Parquet) | ✅ | 6 |
 | 5.6 | License conflicts along the graph | ✅ | 4 |
+| 5.6b | Same check in Spark (broadcast joins, rules as data), compared with DuckDB | ✅ | 3 |
 | 5.7 | Near-duplicates with Spark MinHash LSH | ⏭️ **Next** | — |
 | 5.8 | Health checks (stale/abandoned, documentation gaps) | ⏳ | — |
 | 5.9 | Push, PR, merge, tag `v0.2.0` | ⏳ | — |
@@ -402,6 +406,7 @@ python -m datatrust.lineage.refresh_names        # network: resolve names for li
 docker compose run --rm pipeline python -m datatrust.lineage.build_graph        # → data/output/lineage_edges.parquet
 python -m datatrust.lineage.evaluate              # lineage precision/recall vs the labels
 python -m datatrust.checks.license_conflicts      # → data/output/license_conflicts.parquet (DuckDB)
+docker compose run --rm pipeline python -m datatrust.checks.license_conflicts_spark  # Spark version + compare
 docker compose run --rm pipeline pytest                    # ALL tests incl. Spark tests (Windows skips them)
 docker compose run --rm pipeline python -c "import pyspark; print(pyspark.__version__)"
 
@@ -485,6 +490,7 @@ datatrust/
 │   ├── checks/                   STEP 5b–d — other trust checks
 │   │   ├── __init__.py           ✅
 │   │   ├── license_conflicts.py  ✅ Check every edge's licenses; DuckDB job (5.6)
+│   │   ├── license_conflicts_spark.py ✅ Same check in Spark, compared with DuckDB (5.6b)
 │   │   ├── duplicates.py         ⏳ Spark MinHash LSH near-duplicates
 │   │   └── health.py             ⏳ Last update, missing sections, abandoned
 │   │
@@ -519,7 +525,7 @@ datatrust/
 ├── data/                         Data (big files NOT in Git)
 │   ├── raw/                      ✅ datasets.jsonl + cards.jsonl (gitignored, 54.5 MB)
 │   ├── clean/                    ✅ datasets.parquet (5,000 rows, 34 columns, 2.3 MB, gitignored)
-│   ├── output/                   ✅ lineage_edges.parquet (5.5), license_conflicts.parquet (5.6); scores later (gitignored)
+│   ├── output/                   ✅ lineage_edges.parquet (5.5), license_conflicts[_spark].parquet (5.6/5.6b); scores later (gitignored)
 │   ├── samples/                  ✅ folder (small committed samples later)
 │   └── labels/                   ✅ LABELING_GUIDE.md + lineage_gold.csv (100 rows, labels to fill) — committed
 │
@@ -544,6 +550,7 @@ datatrust/
 │   ├── spark/__init__.py         🆕✅ Spark tests package (skipped on Windows)
 │   ├── spark/test_clean_metadata_spark.py 🆕✅ 7 tests that run the real Spark job (Docker)
 │   ├── spark/test_build_graph_spark.py 🆕✅ 6 Spark tests for the lineage graph (Docker)
+│   ├── spark/test_license_conflicts_spark.py ✅ 5 Spark tests, incl. same answer as DuckDB (Docker)
 │   ├── test_make_label_sample.py 🆕✅ 8 tests
 │   ├── test_name_resolver.py     🆕✅ 6 tests
 │   ├── test_extract_links.py     ✅ 12 tests
@@ -601,6 +608,9 @@ datatrust/
 | Separating network from computation | An online step fills a cache; the Spark job runs offline | Step 5.5 | ✅ |
 | License compatibility rules | Parent/child license category rules with user-facing reasons | Step 5.6 | ✅ |
 | Choosing the tool by data size | DuckDB for small joins, Spark for heavy jobs | Step 5.6 | ✅ |
+| Broadcast joins (Spark) | Copy the small table to every worker; read the plan with `explain()` | Step 5.6b | ✅ |
+| Rules as data, not UDFs | Join a rules table + `when/otherwise` instead of a Python function per row | Step 5.6b | ✅ |
+| Cross-engine checking | Same job in DuckDB and Spark, compared with `exceptAll` | Step 5.6b | ✅ |
 | Testing Spark code | Session fixture, tiny hand-made input files, `collect()`, skipping where Spark is missing | Step 4.6 | ✅ |
 | Heuristic design from data | Comparing candidate rules/thresholds on real data before choosing | Step 4.6 | ✅ |
 | Graph building | Lineage nodes/edges, walking a graph | Step 5 | ⏳ |
@@ -637,6 +647,7 @@ datatrust/
 | Cache (answers) | A saved copy of answers we already got, so we never ask the same question twice. |
 | Candidate | A possible answer (here: a possible parent) kept with its evidence until we decide. |
 | Cue | A word near a link ("based on", "subset") that hints the link means "built from". |
+| Broadcast join (Spark) | A join where the small table is copied to every worker, so the big table is not shuffled. |
 | `cache()` (Spark) | Keep a computed table in memory so later steps reuse it instead of recomputing it. |
 | `coalesce(1)` (Spark) | Merge all partitions into one before writing, so the output is a single file. (Not the same as `F.coalesce`, which picks the first non-empty value.) |
 | Commit | A saved snapshot of your files with a message. |
@@ -661,6 +672,8 @@ datatrust/
 | RAG | Retrieval-Augmented Generation — first find relevant real information, then give it to an LLM to answer from. |
 | Vector search | Finding the stored embeddings closest to a query's embedding. |
 | Dataset card | A dataset's README.md on HF: a YAML header plus free text. |
+| `exceptAll` (Spark) | Rows of one table that are not in another (keeping duplicates); used to compare two outputs. |
+| `explain()` (Spark) | Prints the physical plan — the steps Spark will really run (joins, scans, shuffles). |
 | `explode` | Spark function that turns one row with a list into one row per list item. |
 | Fast-forward (Git) | Updating a branch by simply moving it ahead to newer commits, with no merge needed. |
 | Fixture (pytest) | Shared setup that tests can ask for by name. |
@@ -694,6 +707,7 @@ datatrust/
 | Release (GitHub) | A GitHub page built on a tag, with notes describing that version. |
 | Token | A password-like key that lets a program use your account. |
 | UDF | User-Defined Function — your own Python function that Spark runs on every row. |
+| `when` / `otherwise` (Spark) | Spark's if / elif / else for building a column. |
 | Virtual environment | A private set of Python libraries for one project. |
 | Word boundary (`\b`) | Regex marker so "use" matches the word "use" but not "because". |
 | YAML | A simple text format for settings and tables. |
@@ -1469,6 +1483,47 @@ test: add license conflict tests
 docs: update project handbook for step 5.6
 ```
 
+### Step 5.6b — License conflicts in Spark (practice) ✅ (2026-11-28)
+
+**Why this step exists:** learning Spark is a main goal of the project. Step 5.6 used DuckDB (right
+for ~2,300 rows), so 5.6b writes the **same check in Spark** as practice — and proves both give the
+same answer. Results: `data/output/license_conflicts_spark.parquet`.
+
+**How the code works** (`datatrust/checks/license_conflicts_spark.py`):
+- `rules_to_dataframe()` — turns the YAML rules into a tiny DataFrame, one row per conflicting
+  (parent category, child category) pair with its reason. Schema given as a **DDL string**
+  (`"parent_category STRING, …"`).
+- `licenses_for()` + `join_licenses()` — two **broadcast joins** with the clean table: inner for the
+  child, left for the parent (may be outside the collection). IDs compared in lowercase.
+- `add_status()` — a third broadcast **left join** with the rules table, then `F.when(...).otherwise(...)`
+  gives the status in the same order as `check_edge()`. **Rules as data, not a UDF**: no Python call per
+  row, so Spark can optimize the whole plan.
+- `check_results()` — row count in = row count out (a join can silently lose or duplicate rows),
+  only the 4 known statuses, every conflict has a reason.
+- `compare_results()` — `exceptAll` in both directions against the DuckDB output; `(0, 0)` = same answer.
+- `main()` — `--explain` prints Spark's **physical plan**: three `BroadcastHashJoin`s, no shuffle.
+- `tests/spark/test_license_conflicts_spark.py` — 5 Spark tests: rules table size; **every** parent
+  category (+ outside parent) × **every** child category agrees with `check_edge()`; case-insensitive IDs;
+  the lost-rows check; same answer as the DuckDB job on a small example.
+
+**Results (real data):** 2,303 edges, identical counts to Step 5.6 (strong: 13 conflict, 193 ok,
+402 parent unknown, 46 child unknown). `Compared with DuckDB: 0 rows only in Spark, 0 only in DuckDB`.
+
+**Commands:**
+```
+python -m datatrust.checks.license_conflicts                                     # DuckDB version first
+docker compose run --rm pipeline python -m datatrust.checks.license_conflicts_spark
+docker compose run --rm pipeline python -m datatrust.checks.license_conflicts_spark --explain
+docker compose run --rm pipeline pytest     # 190 passed (incl. 18 Spark tests)
+```
+
+**Commits (3):**
+```
+feat: add spark version of license conflict check
+test: add spark tests for license conflicts
+docs: update project handbook for step 5.6b
+```
+
 ### Progress report / handbook (2026-11-05)
 
 - Commit `docs: add progress report` added `docs/PROGRESS.md`.
@@ -1655,6 +1710,13 @@ on `Path`. These come from community repos (third-party binaries — your choice
 - Explained Step 5.5 in very simple words.
 - Step 5.6 done: license conflict rules, DuckDB conflict check, 14 tests (172 total).
   13 conflicts on strong edges; 402 strong edges cannot be checked (unknown parent license).
+
+### 2026-11-28
+- Explained Step 5.6 in very simple words (borrowed LEGO bricks with stickers).
+- You said the main aim of the project is to learn Spark. Decision: Spark is the default for pipeline
+  jobs from 5.7 on (saved in section 9); the Spark topics planned for 5.7, 5.8 and 6 were listed.
+- Step 5.6b done: the license check in Spark (broadcast joins, rules table, `when`, `explain`),
+  5 Spark tests (Docker 190 passed). Same answer as DuckDB: 0 differing rows.
 
 ### 2026-11-23
 - Questions: cloud use (only free services: GitHub, HF Hub/Spaces/dataset repo, Cloudflare, shields.io)
