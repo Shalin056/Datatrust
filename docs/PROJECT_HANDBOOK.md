@@ -15,17 +15,17 @@ _Last updated: 2026-11-27_
 | | |
 |---|---|
 | **Project** | DataTrust — a trust report (0–100 score) for every Hugging Face dataset |
-| **Current step** | Step 5 — checks (5.1–5.4 ✅; 5.5 next: the lineage graph job) |
+| **Current step** | Step 5 — checks (5.1–5.5 ✅; 5.6 next: license conflicts along the graph) |
 | **Current branch** | `feature/lineage` (create it first — see Step 5.1), branched from `main` at `e0fa46f` |
-| **Tests** | Windows: 150 passed + 1 Spark file skipped · Docker: 102 passed before 5.1 (re-run after next build) · lint clean |
+| **Tests** | Windows: 158 passed + 2 Spark files skipped · Docker: 171 passed (incl. 13 Spark tests) · lint clean |
 | **Data collected** | Top 5,000 HF datasets by downloads + 5,000 README cards (54.5 MB, 2026-10-18) |
 | **Clean data** | `data/clean/datasets.parquet` — 5,000 rows, 34 columns (incl. `likely_not_a_dataset`), 2.3 MB |
 | **Last version tag** | **`v0.1.0`** on `1ee7d7d` — data pipeline (collect + clean). Next: `v0.2.0` after Step 5 |
-| **Next action** | You: 4 commits for Step 5.4. Then Step 5.5 — Spark job: lineage graph |
+| **Next action** | You: 6 commits for Step 5.5. Then Step 5.6 — license conflicts along the graph |
 
 ### Waiting on you
-- [ ] Make the 4 commits for Step 5.4
-      (see [Step 5.4](#step-54--grade-the-lineage-detector--2026-11-27)).
+- [ ] Make the 6 commits for Step 5.5
+      (see [Step 5.5](#step-55--the-lineage-graph-spark-job--2026-11-27)).
 - [ ] Optional: create the GitHub Release for `v0.1.0` (Releases → Draft a new release → tag `v0.1.0`).
 - [ ] Decide which optional AI features to include ([section 30](#30-rag-mcp-and-embeddings-in-datatrust)).
 - [ ] Later (after Step 10): decide whether to add an optional AWS or Google Cloud "mirror" ([section 25](#25-steps-still-to-do)).
@@ -297,8 +297,8 @@ Tests are written **alongside** every step; Step 9 adds automation (CI), coverag
 | 5.2 | Lineage links from structured signals: `source_datasets` field + HF dataset links | ✅ | 6 |
 | 5.3 | Lineage links from phrases ("based on SQuAD") matched to known datasets | ✅ | 5 |
 | 5.4 | Evaluate lineage against the labels: precision and recall | ✅ | 4 |
-| 5.5 | Spark job: lineage graph (edges table, Parquet) | ⏭️ **Next** | — |
-| 5.6 | License conflicts along the graph | ⏳ | — |
+| 5.5 | Spark job: lineage graph (edges table, Parquet) | ✅ | 6 |
+| 5.6 | License conflicts along the graph | ⏭️ **Next** | — |
 | 5.7 | Near-duplicates with Spark MinHash LSH | ⏳ | — |
 | 5.8 | Health checks (stale/abandoned, documentation gaps) | ⏳ | — |
 | 5.9 | Push, PR, merge, tag `v0.2.0` | ⏳ | — |
@@ -398,6 +398,9 @@ python -m datatrust.lineage.make_label_sample     # pick 100 datasets to label (
 docker compose build pipeline                     # build/refresh the Spark image
 docker compose run --rm pipeline python -m datatrust.pipelines.inspect_raw
 docker compose run --rm pipeline python -m datatrust.pipelines.clean_metadata   # raw → data/clean/datasets.parquet
+python -m datatrust.lineage.refresh_names        # network: resolve names for lineage (cache file)
+docker compose run --rm pipeline python -m datatrust.lineage.build_graph        # → data/output/lineage_edges.parquet
+python -m datatrust.lineage.evaluate              # lineage precision/recall vs the labels
 docker compose run --rm pipeline pytest                    # ALL tests incl. Spark tests (Windows skips them)
 docker compose run --rm pipeline python -c "import pyspark; print(pyspark.__version__)"
 
@@ -473,7 +476,9 @@ datatrust/
 │   │   ├── name_resolver.py      🆕✅ Name → current HF ID (known IDs, cache, HF API redirects) (5.2)
 │   │   ├── extract_links.py      ✅ Parent candidates: source_datasets + HF links (5.2) + phrases (5.3)
 │   │   ├── phrase_links.py       🆕✅ Dataset names right after "built from" phrases (5.3)
-│   │   ├── build_graph.py        ⏳ Links → graph (nodes + edges tables)
+│   │   ├── edges.py              🆕✅ Policy rules; strong vs weak edges (5.5)
+│   │   ├── refresh_names.py      🆕✅ Network step: fill the name cache (5.5)
+│   │   ├── build_graph.py        ✅ Spark job: all datasets → lineage_edges.parquet (5.5)
 │   │   └── evaluate.py           ✅ Precision/recall of 5 rules vs the AI-made labels (5.4)
 │   │
 │   ├── checks/                   STEP 5b–d — other trust checks
@@ -512,7 +517,7 @@ datatrust/
 ├── data/                         Data (big files NOT in Git)
 │   ├── raw/                      ✅ datasets.jsonl + cards.jsonl (gitignored, 54.5 MB)
 │   ├── clean/                    ✅ datasets.parquet (5,000 rows, 34 columns, 2.3 MB, gitignored)
-│   ├── output/                   ✅ folder (scores/reports later)
+│   ├── output/                   ✅ lineage_edges.parquet (2,303 edges, 5.5); scores/reports later (gitignored)
 │   ├── samples/                  ✅ folder (small committed samples later)
 │   └── labels/                   ✅ LABELING_GUIDE.md + lineage_gold.csv (100 rows, labels to fill) — committed
 │
@@ -536,11 +541,13 @@ datatrust/
 │   ├── test_clean_rules.py       🆕✅ 13 tests
 │   ├── spark/__init__.py         🆕✅ Spark tests package (skipped on Windows)
 │   ├── spark/test_clean_metadata_spark.py 🆕✅ 7 tests that run the real Spark job (Docker)
+│   ├── spark/test_build_graph_spark.py 🆕✅ 6 Spark tests for the lineage graph (Docker)
 │   ├── test_make_label_sample.py 🆕✅ 8 tests
 │   ├── test_name_resolver.py     🆕✅ 6 tests
 │   ├── test_extract_links.py     ✅ 12 tests
 │   ├── test_phrase_links.py      🆕✅ 17 tests
 │   ├── test_evaluate.py          🆕✅ 12 tests
+│   ├── test_edges.py             🆕✅ 8 tests
 │   └── test_license_conflicts.py, test_duplicates.py,
 │       test_health.py, test_trust_score.py, test_api.py      ⏳
 │
@@ -587,6 +594,8 @@ datatrust/
 | Data quality checks | Row counts, unique keys, required fields checked before saving | Step 4.5 | ✅ |
 | Separating logic from the engine | Plain-Python rules tested on Windows, called by Spark | Steps 4.2–4.6 | ✅ |
 | Cross-row rules with Spark | `groupBy` + `agg` per author, joined back to every row | Step 4.6 | ✅ |
+| Graph data as tables | An edge list (child → parent) in Parquet, built with a UDF returning lists + `explode` | Step 5.5 | ✅ |
+| Separating network from computation | An online step fills a cache; the Spark job runs offline | Step 5.5 | ✅ |
 | Testing Spark code | Session fixture, tiny hand-made input files, `collect()`, skipping where Spark is missing | Step 4.6 | ✅ |
 | Heuristic design from data | Comparing candidate rules/thresholds on real data before choosing | Step 4.6 | ✅ |
 | Graph building | Lineage nodes/edges, walking a graph | Step 5 | ⏳ |
@@ -633,6 +642,8 @@ datatrust/
 | Heuristic | A practical rule of thumb that is usually right but not always (like our not-a-dataset flag). |
 | DataFrame | A table with named columns that Spark spreads across CPU cores. |
 | DuckDB | A small SQL database engine that runs inside Python and reads Parquet files directly. |
+| Edge (graph) | One link in a graph; here "child dataset → parent dataset". |
+| Edge list | A table with one row per edge — the simplest way to store a graph. |
 | Embedding | A list of numbers that represents the *meaning* of a text, so similar texts get similar numbers. |
 | Gold labels | Answers checked by a human, used as the "truth" to measure a program's accuracy. |
 | Hallucination | When an AI model states something confidently that is not true. |
@@ -1344,6 +1355,61 @@ docs: add lineage evaluation report
 docs: update project handbook for step 5.4
 ```
 
+### Step 5.5 — The lineage graph (Spark job) ✅ (2026-11-27)
+
+**Goal:** run the detector on **every** documented dataset and save the family tree as a table:
+`data/output/lineage_edges.parquet`, one row per edge child → parent, each marked **strong** or **weak**.
+
+**Design — network and computation are separate** (like collector → pipeline in Steps 3–4):
+1. `python -m datatrust.lineage.refresh_names` (network) — finds every name in the cards and asks the HF API
+   about new ones, saving `data/raw/name_resolutions.json` (904 names: 839 exist, 65 do not).
+2. `docker compose run --rm pipeline python -m datatrust.lineage.build_graph` (Spark, **offline**) — reads the
+   cache; unknown names are simply dropped.
+
+**How the code works:**
+- `datatrust/lineage/edges.py` (plain Python) — `keep_candidate()` (the 5 rules, **moved here** from
+  `evaluate.py`, which now imports it), `STRONG_POLICY = "field_cued_links"` (the rule chosen in 5.4),
+  `edge_strength()` → `strong` / `weak`, `to_edge_rows()`.
+- `datatrust/lineage/refresh_names.py` — `read_datasets()` (DuckDB), `read_card_texts()`,
+  `resolve_all_names()` (runs the structured extractor with an **online** resolver, which fills the cache).
+- `datatrust/lineage/build_graph.py` (Spark):
+  - `prepare_extractor()` — on the driver: an **offline** `NameResolver` (`client=None`), the rules, and the
+    same phrase name index as 5.3/5.4; Spark copies them to its workers with the UDF.
+  - `extract_edges()` — documented datasets **left-joined** with their README text; a **UDF** returns a list of
+    edges per dataset (`EDGES_SCHEMA`); **`explode`** turns each list into one row per edge.
+  - `add_collection_flag()` — left join on lowercase IDs → `parent_in_collection` (is the parent one of our 5,000?).
+  - `check_edges()` — quality checks: no self-edges, no duplicate child→parent pair, strength only strong/weak.
+  - `print_summary()` — edges by strength, parents inside/outside our collection, most-used parents.
+- Tests: `tests/test_edges.py` (8, plain), `tests/spark/test_build_graph_spark.py` (6, Spark in Docker:
+  field + phrase merge into one strong edge, a cued link to a parent outside the collection, an uncued link
+  is weak, self-edges and duplicates are rejected).
+- Docker image rebuilt (it still lacked DuckDB from 5.1).
+
+**Results (real data):** **2,303 edges** — 654 strong (364 child datasets), 1,649 weak (552). Same total as
+the plain-Python runs in 5.2 + 5.3 (2,239 + 64), so Spark and plain Python agree. Of the strong edges, 334
+point to datasets in our collection and 320 to datasets outside it. Most-used parents (strong):
+`HuggingFaceFW/fineweb` 16, `vLAR/PhysInOne` 14, `bigcode/the-stack-v2` 10, `HuggingFaceFW/fineweb-edu` 7.
+Job time ~80 s.
+
+**Commands:**
+```
+pytest                                                                 # Windows: 158 passed, 2 skipped
+docker compose build pipeline                                          # needed once (DuckDB)
+docker compose run --rm pipeline pytest                                # Docker: 171 passed (incl. 13 Spark tests)
+python -m datatrust.lineage.refresh_names                              # network: fill the name cache
+docker compose run --rm pipeline python -m datatrust.lineage.build_graph   # → lineage_edges.parquet
+```
+
+**Commits (6):**
+```
+refactor: move lineage policy rules into edges module with edge strength
+test: add lineage edge tests
+feat: add name refresh step for lineage
+feat: add Spark lineage graph job
+test: add Spark tests for the lineage graph
+docs: update project handbook for step 5.5
+```
+
 ### Progress report / handbook (2026-11-05)
 
 - Commit `docs: add progress report` added `docs/PROGRESS.md`.
@@ -1363,7 +1429,7 @@ git status        # must say "nothing to commit, working tree clean"
 
 | Step | Goal | Main files |
 |---|---|---|
-| **5.5–5.9** | Lineage graph job (strong + weak edges), license conflicts, MinHash LSH near-duplicates, health checks, merge + tag `v0.2.0` (see [Step 5 sub-steps](#step-5-sub-steps)) | `lineage/`, `checks/` |
+| **5.6–5.9** | License conflicts along strong edges, MinHash LSH near-duplicates, health checks, merge + tag `v0.2.0` (see [Step 5 sub-steps](#step-5-sub-steps)) | `lineage/`, `checks/` |
 | 6 | Trust score + "why this score" | `scoring/`, `score_weights.yaml` |
 | 7 | FastAPI API + legal notice | `api/` |
 | 8 | React website + badge | `web/`, `export/` |
@@ -1406,6 +1472,8 @@ From the top 5,000 datasets (collected 2026-10-18):
   **1,501 (30%)** had not been updated for over a year; the oldest update was 1,930 days earlier.
 - **Access:** 148 datasets are gated (121 automatic approval, 27 manual approval).
 - **Lineage field:** 268 datasets fill `source_datasets`, often with just `["original"]` (meaning not derived).
+- **Lineage graph (Step 5.5):** 2,303 edges (654 strong in 364 datasets, 1,649 weak); about half of the strong
+  parents (320 of 654) are datasets outside our top-5,000 list. Most-used parent: `HuggingFaceFW/fineweb` (16).
 - **Lineage accuracy (Step 5.4, against AI-made labels):** chosen rule `field_cued_links` — precision 0.76,
   recall 0.51 (0.81 / 0.65 on `sure` rows); 8 of 92 labeled parents were deleted from HF (recall ceiling 0.91).
 - **Lineage from sentences (Step 5.3):** 142 phrase candidates in 126 datasets; 64 new parents that no link or
@@ -1461,6 +1529,8 @@ and only about 1 in 3 has a clearly usable license."*
 - The lineage scores come from 100 AI-labeled rows (25 per sampler group, not the real mix), so they are a
   rough estimate; ideas that would raise them (cue on the previous line, headings, children by name) were
   NOT applied, because tuning on the test answers would inflate the score — they need new labels first.
+- The graph job runs offline from the name cache: names never looked up by `refresh_names` are dropped, so
+  run `refresh_names` after every new collection. Parents outside our collection have no license info yet.
 
 ## 28. Side work: PySpark on Windows for practice
 
@@ -1512,6 +1582,9 @@ on `Path`. These come from community repos (third-party binaries — your choice
 - Step 5.4 done: evaluation module (5 rules fixed in advance), 12 tests (150 total), report
   `docs/lineage_evaluation.md`. Grading fix for renamed datasets. Chosen rule: field + cued links
   (precision 0.76, recall 0.51); uncued links and phrases kept as weak edges.
+- Explained Step 5.4 in very simple words; fixed a count in the report (LongBench misses 8, not 7).
+- Step 5.5 done: edges module (strong/weak), name-refresh step, Spark lineage graph job, 14 tests;
+  Docker image rebuilt. Real graph: 2,303 edges (654 strong).
 
 ### 2026-11-23
 - Questions: cloud use (only free services: GitHub, HF Hub/Spaces/dataset repo, Cloudflare, shields.io)
