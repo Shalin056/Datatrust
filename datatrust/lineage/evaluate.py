@@ -17,6 +17,7 @@ Run (Windows, no Docker; uses the HF API only for names not seen before):
   python -m datatrust.lineage.evaluate --errors   # also list every wrong and missed parent
 
 Imports / uses: datatrust/lineage/extract_links.py, phrase_links.py, name_resolver.py,
+                edges.py (keep_candidate: the policy rules),
                 datatrust/collector/hf_client.py, datatrust/config.py, duckdb,
                 data/labels/lineage_gold.csv, data/clean/datasets.parquet, data/raw/cards.jsonl
 Used by: you (command line), tests/test_evaluate.py
@@ -31,6 +32,7 @@ import duckdb
 
 from datatrust.collector.hf_client import HFClient
 from datatrust.config import load_settings, project_path
+from datatrust.lineage.edges import keep_candidate
 from datatrust.lineage.extract_links import extract_links, load_lineage_rules
 from datatrust.lineage.name_resolver import NameResolver
 from datatrust.lineage.phrase_links import build_name_index
@@ -77,27 +79,6 @@ def normalize_gold(gold, resolve):
     for dataset_id, parents in gold.items():
         normalized[dataset_id] = {(resolve(parent) or parent).lower() for parent in parents}
     return normalized
-
-
-# Decides if one candidate counts as a parent under a policy.
-# Inputs: candidate — dict from extract_links(); policy — a key of POLICIES.
-# Returns: True or False.
-def keep_candidate(candidate, policy):
-    methods = candidate["methods"]
-    from_field = "source_field" in methods
-    from_link = "hf_link" in methods
-    from_phrase = "phrase" in methods
-    if policy == "field_only":
-        return from_field
-    if policy == "field_cued_links":
-        return from_field or (from_link and candidate["has_cue"])
-    if policy == "field_all_links":
-        return from_field or from_link
-    if policy == "field_cued_links_phrases":
-        return from_field or (from_link and candidate["has_cue"]) or from_phrase
-    if policy == "everything":
-        return True
-    raise ValueError(f"Unknown policy: {policy}")
 
 
 # Applies a policy to the detector's candidates.
