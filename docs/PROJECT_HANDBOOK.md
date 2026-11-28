@@ -15,17 +15,17 @@ _Last updated: 2026-11-27_
 | | |
 |---|---|
 | **Project** | DataTrust — a trust report (0–100 score) for every Hugging Face dataset |
-| **Current step** | Step 5 — checks (5.1–5.3 ✅; 5.4 next: measure lineage against the labels) |
+| **Current step** | Step 5 — checks (5.1–5.4 ✅; 5.5 next: the lineage graph job) |
 | **Current branch** | `feature/lineage` (create it first — see Step 5.1), branched from `main` at `e0fa46f` |
-| **Tests** | Windows: 138 passed + 1 Spark file skipped · Docker: 102 passed before 5.1 (re-run after next build) · lint clean |
+| **Tests** | Windows: 150 passed + 1 Spark file skipped · Docker: 102 passed before 5.1 (re-run after next build) · lint clean |
 | **Data collected** | Top 5,000 HF datasets by downloads + 5,000 README cards (54.5 MB, 2026-10-18) |
 | **Clean data** | `data/clean/datasets.parquet` — 5,000 rows, 34 columns (incl. `likely_not_a_dataset`), 2.3 MB |
 | **Last version tag** | **`v0.1.0`** on `1ee7d7d` — data pipeline (collect + clean). Next: `v0.2.0` after Step 5 |
-| **Next action** | You: 5 commits for Step 5.3. Then Step 5.4 — precision and recall vs the labels |
+| **Next action** | You: 4 commits for Step 5.4. Then Step 5.5 — Spark job: lineage graph |
 
 ### Waiting on you
-- [ ] Make the 5 commits for Step 5.3
-      (see [Step 5.3](#step-53--lineage-links-from-phrases--2026-11-27)).
+- [ ] Make the 4 commits for Step 5.4
+      (see [Step 5.4](#step-54--grade-the-lineage-detector--2026-11-27)).
 - [ ] Optional: create the GitHub Release for `v0.1.0` (Releases → Draft a new release → tag `v0.1.0`).
 - [ ] Decide which optional AI features to include ([section 30](#30-rag-mcp-and-embeddings-in-datatrust)).
 - [ ] Later (after Step 10): decide whether to add an optional AWS or Google Cloud "mirror" ([section 25](#25-steps-still-to-do)).
@@ -296,8 +296,8 @@ Tests are written **alongside** every step; Step 9 adds automation (CI), coverag
 | 5.1 | Lineage test set: sample of 100 + labeling guide + labels (**AI-labeled by Claude**) | ✅ | 6 + 3 |
 | 5.2 | Lineage links from structured signals: `source_datasets` field + HF dataset links | ✅ | 6 |
 | 5.3 | Lineage links from phrases ("based on SQuAD") matched to known datasets | ✅ | 5 |
-| 5.4 | Evaluate lineage against the labels: precision and recall | ⏭️ **Next** | — |
-| 5.5 | Spark job: lineage graph (edges table, Parquet) | ⏳ | — |
+| 5.4 | Evaluate lineage against the labels: precision and recall | ✅ | 4 |
+| 5.5 | Spark job: lineage graph (edges table, Parquet) | ⏭️ **Next** | — |
 | 5.6 | License conflicts along the graph | ⏳ | — |
 | 5.7 | Near-duplicates with Spark MinHash LSH | ⏳ | — |
 | 5.8 | Health checks (stale/abandoned, documentation gaps) | ⏳ | — |
@@ -474,7 +474,7 @@ datatrust/
 │   │   ├── extract_links.py      ✅ Parent candidates: source_datasets + HF links (5.2) + phrases (5.3)
 │   │   ├── phrase_links.py       🆕✅ Dataset names right after "built from" phrases (5.3)
 │   │   ├── build_graph.py        ⏳ Links → graph (nodes + edges tables)
-│   │   └── evaluate.py           ⏳ Precision/recall vs the hand-labeled set
+│   │   └── evaluate.py           ✅ Precision/recall of 5 rules vs the AI-made labels (5.4)
 │   │
 │   ├── checks/                   STEP 5b–d — other trust checks
 │   │   ├── license_conflicts.py  ⏳ Walk the graph, flag conflicts
@@ -540,12 +540,14 @@ datatrust/
 │   ├── test_name_resolver.py     🆕✅ 6 tests
 │   ├── test_extract_links.py     ✅ 12 tests
 │   ├── test_phrase_links.py      🆕✅ 17 tests
+│   ├── test_evaluate.py          🆕✅ 12 tests
 │   └── test_license_conflicts.py, test_duplicates.py,
 │       test_health.py, test_trust_score.py, test_api.py      ⏳
 │
 ├── docs/
 │   ├── PROJECT_HANDBOOK.md       🆕✅ This document
-│   └── architecture.md, scoring.md, lineage_evaluation.md, api.md,
+│   ├── lineage_evaluation.md     ✅ Lineage precision/recall results and decision (5.4)
+│   └── architecture.md, scoring.md, api.md,
 │       decisions.md, limitations.md                         ⏳ (Step 11)
 │
 └── .github/                      ⏳ STEP 9–10
@@ -589,7 +591,8 @@ datatrust/
 | Heuristic design from data | Comparing candidate rules/thresholds on real data before choosing | Step 4.6 | ✅ |
 | Graph building | Lineage nodes/edges, walking a graph | Step 5 | ⏳ |
 | Similarity search | MinHash LSH for near-duplicates at scale | Step 5 | ⏳ |
-| Evaluation metrics | Precision and recall on a hand-labeled set | Step 5 | ⏳ |
+| Evaluation metrics | Precision, recall, F1, false alarms on a labeled set; comparing rules fixed in advance | Step 5.4 | ✅ |
+| Error analysis | Grouping every wrong and missed answer by cause before deciding | Step 5.4 | ✅ |
 | Scoring design | Explainable weighted scores | Step 6 | ⏳ |
 | SQL / DuckDB | Querying Parquet fast (first used in 5.1; the API uses it in Step 7) | Steps 5.1, 7 | 🔄 |
 | Building an evaluation set | Stratified sampling, fixed seeds, written labeling rules, protecting labels | Step 5.1 | ✅ |
@@ -656,6 +659,8 @@ datatrust/
 | Parquet | A compressed, typed file format for tables. |
 | Partition | A chunk of data Spark works on in parallel. |
 | Precision / Recall | Of the links we found, how many were right / of the real links, how many we found. |
+| F1 | One score that combines precision and recall (high only when both are high). |
+| TP / FP / FN | True positive (found and right) / false positive (found but wrong) / false negative (missed). |
 | Pull Request (PR) | A GitHub page asking to merge a branch into `main`. |
 | Rate limit | The maximum requests a server allows in a time window (HF: per 5 minutes). |
 | Seed (random) | A starting number for a random generator; the same seed always gives the same "random" choice. |
@@ -1277,6 +1282,68 @@ test: add phrase matching tests
 docs: update project handbook for step 5.3
 ```
 
+### Step 5.4 — Grade the lineage detector ✅ (2026-11-27)
+
+**Goal:** measure, with numbers, how well the detector finds parents — against the 100-row label set — and
+choose which rule DataTrust uses. Full report: [`docs/lineage_evaluation.md`](lineage_evaluation.md).
+
+**Fairness choices made BEFORE seeing any result:**
+- Five rules ("policies") were fixed in code first: `field_only`, `field_cued_links`, `field_all_links`,
+  `field_cued_links_phrases`, `everything`.
+- No detector rule was changed after seeing the results (that would inflate the score); improvement ideas
+  are listed in the report for checking on **new** labels.
+
+**How the code works (`datatrust/lineage/evaluate.py`):**
+- `load_gold()` — labels → `{dataset: set of parents}`; `none` = no parents; option `only_sure`.
+- `keep_candidate()` / `predicted_parents()` — apply one policy to the detector's candidates.
+- `score()` — counts **TP** (found and right), **FP** (found but wrong), **FN** (missed) over
+  (dataset, parent) pairs → **precision** = TP/(TP+FP), **recall** = TP/(TP+FN), **F1**, plus
+  **false alarms** (datasets labeled "no parent" that still got one). `safe_divide()` avoids dividing by 0.
+- `list_errors()` — every wrong and missed parent, for error analysis.
+- `run_detector()` — runs the real detector (5.2 + 5.3) on the 100 datasets, with and without phrases, using
+  DuckDB for the clean table, the raw cards, and the cached name resolver.
+- `normalize_gold()` — **grading fix found during the run**: labeled IDs go through the same resolver, so a
+  renamed dataset (`ptx0/photo-concept-bucket` → `bghira/photo-concept-bucket`) is not counted as one wrong
+  plus one missed. Applies to every policy equally; it changes grading, not the detector.
+- `tests/test_evaluate.py` — 12 tests (each policy, the maths, case-insensitive IDs, renames, errors, CSV).
+
+**Results (all 100 rows; 92 labeled links):**
+
+| Rule | Precision | Recall | F1 |
+|---|---|---|---|
+| field_only | 0.72 | 0.14 | 0.24 |
+| **field_cued_links** (chosen) | **0.76** | 0.51 | 0.61 |
+| field_all_links | 0.57 | 0.68 | 0.62 |
+| field_cued_links_phrases | 0.71 | 0.52 | 0.60 |
+| everything | 0.55 | 0.70 | 0.62 |
+
+On the 67 `sure` rows the chosen rule scores **0.81 / 0.65 / 0.72**. 8 labeled links point to datasets deleted
+from HF, so the best possible recall is 0.91.
+
+**What it means:** the card field is precise but rare; the cue filter trades recall for precision; phrase
+matching added 1 right and 5 wrong parents on this set; most wrong parents are children/siblings/companions
+mentioned on a line with a cue word (8 of 15), and 5 of 15 are disputed label decisions on `unsure` rows.
+
+**Decision:** lineage will drive license-conflict warnings, where a wrong parent is a false accusation — so
+**precision first**. **Strong edges** = `field_cued_links` (used for warnings and the score); **weak edges**
+(uncued links, phrases) are kept with evidence and shown as "mentioned", never used for warnings.
+
+**Commands:**
+```
+pytest                                              # 150 passed, 1 skipped
+ruff check .
+python -m datatrust.lineage.evaluate                # the tables
+python -m datatrust.lineage.evaluate --errors --policy field_cued_links   # + every error
+```
+
+**Commits (4):**
+```
+feat: add lineage evaluation against the labels
+test: add lineage evaluation tests
+docs: add lineage evaluation report
+docs: update project handbook for step 5.4
+```
+
 ### Progress report / handbook (2026-11-05)
 
 - Commit `docs: add progress report` added `docs/PROGRESS.md`.
@@ -1296,7 +1363,7 @@ git status        # must say "nothing to commit, working tree clean"
 
 | Step | Goal | Main files |
 |---|---|---|
-| **5.4–5.9** | Evaluation vs labels, lineage graph job, license conflicts, MinHash LSH near-duplicates, health checks, merge + tag `v0.2.0` (see [Step 5 sub-steps](#step-5-sub-steps)) | `lineage/`, `checks/` |
+| **5.5–5.9** | Lineage graph job (strong + weak edges), license conflicts, MinHash LSH near-duplicates, health checks, merge + tag `v0.2.0` (see [Step 5 sub-steps](#step-5-sub-steps)) | `lineage/`, `checks/` |
 | 6 | Trust score + "why this score" | `scoring/`, `score_weights.yaml` |
 | 7 | FastAPI API + legal notice | `api/` |
 | 8 | React website + badge | `web/`, `export/` |
@@ -1339,6 +1406,8 @@ From the top 5,000 datasets (collected 2026-10-18):
   **1,501 (30%)** had not been updated for over a year; the oldest update was 1,930 days earlier.
 - **Access:** 148 datasets are gated (121 automatic approval, 27 manual approval).
 - **Lineage field:** 268 datasets fill `source_datasets`, often with just `["original"]` (meaning not derived).
+- **Lineage accuracy (Step 5.4, against AI-made labels):** chosen rule `field_cued_links` — precision 0.76,
+  recall 0.51 (0.81 / 0.65 on `sure` rows); 8 of 92 labeled parents were deleted from HF (recall ceiling 0.91).
 - **Lineage from sentences (Step 5.3):** 142 phrase candidates in 126 datasets; 64 new parents that no link or
   field had shown (e.g. `MMMU/MMMU_Pro → MMMU/MMMU`, `monology/pile-uncopyrighted → EleutherAI/pile`).
 - **Lineage candidates (Step 5.2):** 724 of 3,041 real datasets have ≥ 1 structured candidate parent;
@@ -1389,6 +1458,9 @@ and only about 1 in 3 has a clearly usable license."*
 - Phrase matching only finds datasets **we already know** (3,795 names); it reads only the words right after a
   cue; lowercase names ("squad") are missed on purpose; "based on the SWE-bench **methodology**" still counts
   as a parent even though only the method was reused; on name ties the most-downloaded dataset is assumed.
+- The lineage scores come from 100 AI-labeled rows (25 per sampler group, not the real mix), so they are a
+  rough estimate; ideas that would raise them (cue on the previous line, headings, children by name) were
+  NOT applied, because tuning on the test answers would inflate the score — they need new labels first.
 
 ## 28. Side work: PySpark on Windows for practice
 
@@ -1436,6 +1508,10 @@ on `Path`. These come from community repos (third-party binaries — your choice
 - Explained Steps 5.1 and 5.2 in very simple words (answer sheet; detective with two clues; phone book).
 - Step 5.3 done: phrase cues, `phrase_links.py`, phrase signal in the extractor, 17 tests (138 total).
   Three precision bugs found on real data and fixed; 64 new parents from sentences.
+- Explained Step 5.3 in very simple words.
+- Step 5.4 done: evaluation module (5 rules fixed in advance), 12 tests (150 total), report
+  `docs/lineage_evaluation.md`. Grading fix for renamed datasets. Chosen rule: field + cued links
+  (precision 0.76, recall 0.51); uncued links and phrases kept as weak edges.
 
 ### 2026-11-23
 - Questions: cloud use (only free services: GitHub, HF Hub/Spaces/dataset repo, Cloudflare, shields.io)
