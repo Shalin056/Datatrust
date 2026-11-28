@@ -1,0 +1,30 @@
+# duplicate_rules.yaml — settings for finding near-duplicate dataset cards (Step 5.7).
+# We only have README cards (not the data files), so "near-duplicate" here means:
+# two datasets whose cards are almost the same text — usually a re-upload or a mirror.
+#
+# Read by: datatrust/checks/card_text.py (load_duplicate_rules);
+#          datatrust/checks/duplicates.py (the Spark job, Step 5.7b)
+
+# A "shingle" is a run of this many words in a row ("from datasets import load dataset").
+# Two cards are compared by how many shingles they share. 5 words is long enough that
+# shared shingles mean copied sentences, not just common words.
+shingle_words: 5
+
+# Cards with fewer shingles than this are too short to compare fairly
+# (two 10-word cards saying "A dataset of images." would look like copies).
+min_shingles: 20
+
+# A shingle found in more than this share of all cards is template text
+# ("table of contents dataset description") and is ignored. Checked on real data in 5.7b.
+boilerplate_card_share: 0.02
+
+# Jaccard similarity = shared shingles / all shingles of the two cards (0 = nothing shared,
+# 1 = identical). Pairs at or above keep_jaccard are saved; at or above duplicate_jaccard they
+# are called near-duplicates. On real data, pairs from 0.5 to 0.8 were often only "same template"
+# or "same family" (e.g. imagenet-1k vs imagenet_sketch); from 0.8 up they were mostly copies.
+keep_jaccard: 0.5
+duplicate_jaccard: 0.8
+
+# MinHash LSH settings for Spark (Step 5.7b): more hash tables = fewer missed pairs, more work.
+num_hash_tables: 10
+seed: 42
