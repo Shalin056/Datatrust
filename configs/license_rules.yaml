@@ -1,0 +1,36 @@
+# license_rules.yaml — when a dataset's license CONFLICTS with the license of a parent it was built from.
+# Read by: datatrust/checks/license_conflicts.py
+#
+# Works on the license CATEGORIES from configs/licenses.yaml (Step 4.2), not on exact licenses.
+# This is a simplified, cautious reading for warnings — NOT legal advice.
+
+# If either side is in one of these categories, the pair cannot be checked automatically.
+unknown_categories:
+  - custom      # the owner wrote their own license — a human must read it
+  - unclear
+  - missing
+
+# For each PARENT category: which CHILD categories conflict with it, and why (shown to users).
+# A parent category that is not listed (public_domain, permissive) never causes a conflict here.
+# Attribution ("give credit") is required by most permissive licenses too, but a card cannot
+# show whether credit was given, so it is not checked.
+conflicts:
+  non_commercial:
+    child_categories: [public_domain, permissive, restricted_use, share_alike]
+    reason: >-
+      The parent dataset does not allow commercial use, but this dataset's license does.
+
+  no_derivatives:
+    child_categories: [public_domain, permissive, restricted_use, share_alike, non_commercial, no_derivatives]
+    reason: >-
+      The parent dataset does not allow derived datasets to be shared.
+
+  share_alike:
+    child_categories: [public_domain, permissive, restricted_use, non_commercial, no_derivatives]
+    reason: >-
+      The parent dataset requires anything built from it to keep the same share-alike license.
+
+  restricted_use:
+    child_categories: [public_domain, permissive]
+    reason: >-
+      The parent dataset's use restrictions must be passed on, but this dataset's license has none.
