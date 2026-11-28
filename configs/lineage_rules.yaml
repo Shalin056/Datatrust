@@ -60,3 +60,63 @@ cue_phrases:
   - curated from
   - extension of
   - original
+
+# ---------- Step 5.3: parents named in sentences, without a link ----------
+# A dataset name is only looked for in the few words RIGHT AFTER one of these phrases,
+# e.g. "a translated version of SQuAD" -> look at "SQuAD ...".
+phrase_cues:
+  - based on
+  - derived from
+  - subset of
+  - built from
+  - built on
+  - translated from
+  - translation of
+  - filtered version of
+  - filtered from
+  - version of
+  - extension of
+  - taken from
+  - created from
+  - curated from
+  - sourced from
+  - extracted from
+  - adapted from
+  - collected from
+  - repack of
+  - mirror of
+  - copy of
+
+# How many words after a cue are searched for a dataset name.
+phrase_window_words: 10
+
+# Dataset names that are also ordinary words. A match on these would almost always be wrong
+# ("based on the data", "derived from code"), so they are never matched from sentences.
+# Compared after lowercasing and removing spaces, dashes and dots.
+generic_names:
+  - data
+  - dataset
+  - datasets
+  - train
+  - test
+  - eval
+  - code
+  - math
+  - news
+  - books
+  - text
+  - images
+  - image
+  - audio
+  - video
+  - chat
+  - instructions
+  - questions
+  - original
+  - sample
+  - samples
+  - benchmark
+  - corpus
+  - prompts
+  - web
+  - wiki
