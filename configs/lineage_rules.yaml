@@ -1,0 +1,122 @@
+# lineage_rules.yaml — settings for finding "built from" links (dataset lineage).
+# Read by: datatrust/lineage/extract_links.py
+# The rules follow data/labels/LABELING_GUIDE.md, so the detector and the labels agree on
+# what a "parent" is.
+
+# Values in a card's source_datasets field that do NOT name a parent dataset.
+skip_source_values:
+  - original      # "this data is new"
+  - extended      # the word alone, with no dataset after it
+  - derived
+  - other
+  - unknown
+
+# By HF's convention, "other-xyz" means a source that is NOT on Hugging Face.
+skip_source_prefixes:
+  - other-
+
+# Raw sources are external (not parent datasets), even when HF has a copy of them.
+raw_source_names:
+  - wikipedia
+  - arxiv
+  - pubmed
+  - pubchem
+  - github
+  - reddit
+  - common_crawl
+  - commoncrawl
+
+# First path parts of huggingface.co/datasets/... links that are HF pages, not dataset owners.
+reserved_link_owners:
+  - viewer
+  - docs
+
+# Words on the same line as a link that suggest "built from" (not just "see also").
+# Used to mark each link as has_cue = True/False; Step 5.4 measures whether that helps.
+cue_phrases:
+  - based on
+  - derived
+  - subset
+  - built from
+  - built on
+  - version of
+  - translated
+  - translation of
+  - filtered
+  - extracted
+  - sourced
+  - source
+  - upstream
+  - mirror
+  - re-upload
+  - reupload
+  - repack
+  - copy of
+  - created from
+  - collected from
+  - taken from
+  - processed
+  - adapted
+  - curated from
+  - extension of
+  - original
+
+# ---------- Step 5.3: parents named in sentences, without a link ----------
+# A dataset name is only looked for in the few words RIGHT AFTER one of these phrases,
+# e.g. "a translated version of SQuAD" -> look at "SQuAD ...".
+phrase_cues:
+  - based on
+  - derived from
+  - subset of
+  - built from
+  - built on
+  - translated from
+  - translation of
+  - filtered version of
+  - filtered from
+  - version of
+  - extension of
+  - taken from
+  - created from
+  - curated from
+  - sourced from
+  - extracted from
+  - adapted from
+  - collected from
+  - repack of
+  - mirror of
+  - copy of
+
+# How many words after a cue are searched for a dataset name.
+phrase_window_words: 10
+
+# Dataset names that are also ordinary words. A match on these would almost always be wrong
+# ("based on the data", "derived from code"), so they are never matched from sentences.
+# Compared after lowercasing and removing spaces, dashes and dots.
+generic_names:
+  - data
+  - dataset
+  - datasets
+  - train
+  - test
+  - eval
+  - code
+  - math
+  - news
+  - books
+  - text
+  - images
+  - image
+  - audio
+  - video
+  - chat
+  - instructions
+  - questions
+  - original
+  - sample
+  - samples
+  - benchmark
+  - corpus
+  - prompts
+  - web
+  - wiki

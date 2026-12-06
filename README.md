@@ -1,5 +1,7 @@
 # DataTrust
 
+[![CI](https://github.com/Shalin056/Datatrust/actions/workflows/ci.yml/badge.svg)](https://github.com/Shalin056/Datatrust/actions/workflows/ci.yml)
+
 **A trust report for every Hugging Face dataset.**
 
 People train AI models on datasets from Hugging Face without knowing:

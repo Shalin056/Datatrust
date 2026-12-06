@@ -6,7 +6,7 @@ how we work, every step we have done (with the exact commands), what we found, a
 **This document is updated at the end of every work session.** Newest session is at the top of the
 [Session log](#29-session-log).
 
-_Last updated: 2026-11-23_
+_Last updated: 2026-12-05_
 
 ---
 
@@ -15,17 +15,17 @@ _Last updated: 2026-11-23_
 | | |
 |---|---|
 | **Project** | DataTrust — a trust report (0–100 score) for every Hugging Face dataset |
-| **Current step** | Step 4 ✅ complete (v0.1.0). Step 5 — checks — not started |
-| **Current branch** | `main` at `1ee7d7d` (PR #2 merged). Step 5 will start a new feature branch |
-| **Tests** | Windows: 95 passed + 1 Spark file skipped · Docker: 102 passed (incl. 7 Spark tests) · lint clean |
+| **Current step** | Quality sprint before 5.7c (Q1 ✅, Q2a audit ✅; Q2b next: fix H1) — see [Quality sprint](#quality-sprint-before-57c) |
+| **Current branch** | `feature/lineage` (create it first — see Step 5.1), branched from `main` at `e0fa46f` |
+| **Tests** | Windows: 187 passed + 4 Spark files skipped · Docker: 211 passed (incl. 24 Spark tests) · lint clean · CI on GitHub (Q1) |
 | **Data collected** | Top 5,000 HF datasets by downloads + 5,000 README cards (54.5 MB, 2026-10-18) |
 | **Clean data** | `data/clean/datasets.parquet` — 5,000 rows, 34 columns (incl. `likely_not_a_dataset`), 2.3 MB |
 | **Last version tag** | **`v0.1.0`** on `1ee7d7d` — data pipeline (collect + clean). Next: `v0.2.0` after Step 5 |
-| **Next action** | Step 5 — lineage, license-conflict, duplicate and health checks |
+| **Next action** | You: 2 commits for Q2a, push. Then Q2b — fix the strong-edge cue leak (H1) |
 
 ### Waiting on you
-- [ ] Commit this handbook update on `main` and push it
-      (see [Step 4.7](#step-47--push-pull-request-merge-tag-v010--2026-11-23)).
+- [ ] Make the 2 commits for Q2a and push
+      (see [Step Q2a](#step-q2a--full-code-audit-report--2026-12-05)); read `docs/code_audit.md`.
 - [ ] Optional: create the GitHub Release for `v0.1.0` (Releases → Draft a new release → tag `v0.1.0`).
 - [ ] Decide which optional AI features to include ([section 30](#30-rag-mcp-and-embeddings-in-datatrust)).
 - [ ] Later (after Step 10): decide whether to add an optional AWS or Google Cloud "mirror" ([section 25](#25-steps-still-to-do)).
@@ -197,7 +197,7 @@ exactly *why* a dataset got its score.
 | **Docker / Docker Compose** | Packaged Linux "boxes" | Run Spark the same way on Windows, CI, and servers | 4+ |
 | **PySpark 4.1.3 + Java 17** | Big-data engine | Cleaning and the heavy checks (duplicates) | 4–5 |
 | **Parquet** | Compressed column file format | Fast, typed tables for clean data and outputs | 4+ |
-| **DuckDB** | Small, fast SQL engine | API queries over Parquet | 7 |
+| **DuckDB** | Small, fast SQL engine | Label sample (5.1), small reads (5.4, 5.5), license check (5.6), API queries over Parquet | 5, 7 |
 | **FastAPI + Pydantic** | Web API framework + data shapes | The public JSON API | 7 |
 | **React (Vite)** | Website framework + build tool | Search page and report pages | 8 |
 | **shields.io endpoint badges** | Free badge service | Embeddable README badge | 8 |
@@ -216,6 +216,9 @@ exactly *why* a dataset got its score.
 - **Where Spark earns its place:** near-duplicate detection. Comparing every dataset with every other
   is ~10¹⁰ pairs for 100k datasets. Spark's **MinHash LSH** finds "probably similar" pairs without comparing all of them.
 - **Honest note:** for the cleaning step alone, DuckDB would be just as good. We still use Spark so the pipeline uses one tool.
+- **Learning Spark is a main goal of this project** (decided 2026-11-28): from Step 5.7 on, pipeline jobs are
+  Spark jobs that practice a new Spark idea each time; DuckDB only for tiny checks. Step 5.6 has both versions
+  (DuckDB 5.6, Spark 5.6b) and they are compared row by row.
 - **Windows:** Spark on plain Windows needs extra Hadoop helper files (`winutils.exe`), so Spark runs **inside Docker**.
 - Line for the README: *"I evaluated HDFS and decided it wasn't needed at this data size; Spark reads Parquet from local disk or object storage."*
 
@@ -267,11 +270,11 @@ Steps are split into small sub-steps (1–3 files each), each with a code walkth
 | 2 | Git, GitHub, first commit | `main` | — | ✅ |
 | 3 | Collect the data | `feature/collector` | — | ✅ (PR #1) |
 | 4 | Clean and store the data | `feature/cleaning` | **v0.1.0** | ✅ (PR #2, tagged) |
-| 5 | Lineage, license-conflict, duplicate, health checks | `feature/lineage`, `feature/license-checks`, `feature/duplicates`, `feature/health` | **v0.2.0** | ⏳ |
+| 5 | Lineage, license-conflict, duplicate, health checks | `feature/lineage`, `feature/license-checks`, `feature/duplicates`, `feature/health` | **v0.2.0** | 🔄 5.1–5.7b built |
 | 6 | Trust score | `feature/trust-score` | **v0.3.0** | ⏳ |
 | 7 | API | `feature/api` | **v0.4.0** | ⏳ |
 | 8 | Website + badge | `feature/website`, `feature/badge` | **v0.5.0** | ⏳ |
-| 9 | Tests + CI/CD | `feature/ci` | **v0.6.0** | ⏳ |
+| 9 | Tests + CI/CD | `feature/ci` | **v0.6.0** | ⏳ (basic CI done early, Q1) |
 | 10 | Deploy online | `feature/deploy` | **v0.9.0** (live beta) | ⏳ |
 | 11 | Documentation + launch | `docs/launch` | **v1.0.0** | ⏳ |
 
@@ -288,6 +291,43 @@ Tests are written **alongside** every step; Step 9 adds automation (CI), coverag
 | 4.5 | Spark cleaning job: raw JSONL → clean Parquet | ✅ | 3 (+ handbook) |
 | 4.6 | `likely_not_a_dataset` flag + Spark tests in Docker | ✅ | 2 (+ handbook; flag code went into 4.5's commits) |
 | 4.7 | Push, PR, merge, tag `v0.1.0` | ✅ | 1 + merge + tag |
+
+### Step 5 sub-steps
+
+| Sub-step | What | Status | Commits |
+|---|---|---|---|
+| 5.1 | Lineage test set: sample of 100 + labeling guide + labels (**AI-labeled by Claude**) | ✅ | 6 + 3 |
+| 5.2 | Lineage links from structured signals: `source_datasets` field + HF dataset links | ✅ | 6 |
+| 5.3 | Lineage links from phrases ("based on SQuAD") matched to known datasets | ✅ | 5 |
+| 5.4 | Evaluate lineage against the labels: precision and recall | ✅ | 4 |
+| 5.5 | Spark job: lineage graph (edges table, Parquet) | ✅ | 6 |
+| 5.6 | License conflicts along the graph | ✅ | 4 |
+| 5.6b | Same check in Spark (broadcast joins, rules as data), compared with DuckDB | ✅ | 3 |
+| 5.7a | Near-duplicates: card text → shingles + Jaccard (plain Python reference) | ✅ | 4 |
+| 5.7b | Near-duplicates: Spark job (boilerplate, `MinHashLSH`, `approxSimilarityJoin`) | ✅ | 5 |
+| 5.7c | Near-duplicates: original vs copy, credited or not | ⏭️ **Next** | — |
+| 5.8 | Health checks (stale/abandoned, documentation gaps) | ⏳ | — |
+| 5.9 | Push, PR, merge, tag `v0.2.0` | ⏳ | — |
+| (opt.) | AI extras from [section 30](#30-rag-mcp-and-embeddings-in-datatrust): similar datasets, RAG lineage experiment | undecided | — |
+
+### Quality sprint (before 5.7c)
+
+Goal: raise the work done so far (Steps 1–5.7b) to **9.5/10**. Q3 and Q4 need your own time (~3–4 h);
+without them the honest ceiling is about 8.5.
+
+| # | Sub-step | Who | Status |
+|---|---|---|---|
+| Q1 | CI on GitHub Actions: lint, tests on Linux + Windows, Spark tests with Java 17; badge | Claude (you commit/push) | ✅ |
+| Q2a | Full code audit: report with 12 confirmed findings + coverage (`docs/code_audit.md`) | Claude | ✅ |
+| Q2b–Q2g | Fix the findings in 6 small batches, each with tests | Claude (you commit) | ⏭️ **Next** (Q2b: H1) |
+| Q3 | Human-check kit: blind review of 30 lineage rows + 30 duplicate pairs; agreement and precision | Claude builds, **you review (~1.5 h)** | ⏳ |
+| Q4 | You write code: rewrite one Spark and one plain-Python function, tests as judge; then ≥ 1 function per sub-step | **You (~1.5–2 h)**, Claude reviews | ⏳ |
+| Q5 | Recruiter-ready README + one-page "Start here" at the top of this handbook | Claude | ⏳ |
+| Q6 | Merge `feature/lineage` into `main` through a PR once CI is green | You | ⏳ |
+| Q7 | (Optional) Scale run: ~50k datasets' metadata through the Spark cleaning job, timing 5k vs 50k | Claude (you run) | ⏳ |
+
+Labels come **first** on purpose: if the detector were built first, it would be tempting to label in a way
+that agrees with it. The detector is built in 5.2–5.3 without looking at the labels, then measured in 5.4.
 
 ## 14. Git and version-control rules
 
@@ -374,11 +414,17 @@ pip install -r requirements-dev.txt               # install/refresh libraries
 pytest                                            # run all tests
 ruff check .                                      # lint
 python -m datatrust.collector.run_collect         # collect (options: --limit N, --skip-cards, --fresh)
+python -m datatrust.lineage.make_label_sample     # pick 100 datasets to label (refuses to overwrite; --force)
 
 # ---- Docker (open Docker Desktop first) ----
 docker compose build pipeline                     # build/refresh the Spark image
 docker compose run --rm pipeline python -m datatrust.pipelines.inspect_raw
 docker compose run --rm pipeline python -m datatrust.pipelines.clean_metadata   # raw → data/clean/datasets.parquet
+python -m datatrust.lineage.refresh_names        # network: resolve names for lineage (cache file)
+docker compose run --rm pipeline python -m datatrust.lineage.build_graph        # → data/output/lineage_edges.parquet
+python -m datatrust.lineage.evaluate              # lineage precision/recall vs the labels
+python -m datatrust.checks.license_conflicts      # → data/output/license_conflicts.parquet (DuckDB)
+docker compose run --rm pipeline python -m datatrust.checks.license_conflicts_spark  # Spark version + compare
 docker compose run --rm pipeline pytest                    # ALL tests incl. Spark tests (Windows skips them)
 docker compose run --rm pipeline python -c "import pyspark; print(pyspark.__version__)"
 
@@ -410,7 +456,7 @@ datatrust/
 ├── .env.example                  ✅ Settings template (HF_TOKEN=, MAX_DATASETS=), no real values
 ├── requirements.txt              ✅ Libraries needed to run
 ├── requirements-dev.txt          ✅ + pytest, ruff
-├── requirements-pipeline.txt     🆕✅ + pyspark (Docker only)
+├── requirements-pipeline.txt     ✅ + pyspark, numpy for Spark ML (Docker only)
 ├── pyproject.toml                ✅ Project info + pytest/ruff settings
 ├── docker-compose.yml            ✅ The "pipeline" service (API service added in Step 7)
 │
@@ -419,7 +465,8 @@ datatrust/
 │   ├── licenses.yaml             ✏️✅ License ID → name + category
 │   ├── license_aliases.yaml      ✅ How people write each license in text + mixed/restricted/custom/none phrases (4.4)
 │   ├── card_sections.yaml        🆕✅ README heading keywords per section
-│   ├── license_rules.yaml        ⏳ Which licenses conflict (Step 5)
+│   ├── lineage_rules.yaml        🆕✅ Non-parent values, raw sources, cues (5.2); phrase cues, generic names (5.3)
+│   ├── license_rules.yaml        ✅ Which parent/child license categories conflict, with reasons (5.6)
 │   └── score_weights.yaml        ⏳ Points per trust-score part (Step 6)
 │
 ├── datatrust/                    The main Python package
@@ -448,13 +495,22 @@ datatrust/
 │   │   └── run_pipeline.py       ⏳ Runs clean → checks → score in order
 │   │
 │   ├── lineage/                  STEP 5a — "built from" family tree
-│   │   ├── extract_links.py      ⏳ Parents from YAML (source_datasets) + text links/phrases
-│   │   ├── build_graph.py        ⏳ Links → graph (nodes + edges tables)
-│   │   └── evaluate.py           ⏳ Precision/recall vs the hand-labeled set
+│   │   ├── __init__.py           ✅
+│   │   ├── make_label_sample.py  🆕✅ Picks 100 datasets (4 groups × 25) for hand labeling (5.1)
+│   │   ├── name_resolver.py      🆕✅ Name → current HF ID (known IDs, cache, HF API redirects) (5.2)
+│   │   ├── extract_links.py      ✅ Parent candidates: source_datasets + HF links (5.2) + phrases (5.3)
+│   │   ├── phrase_links.py       🆕✅ Dataset names right after "built from" phrases (5.3)
+│   │   ├── edges.py              🆕✅ Policy rules; strong vs weak edges (5.5)
+│   │   ├── refresh_names.py      🆕✅ Network step: fill the name cache (5.5)
+│   │   ├── build_graph.py        ✅ Spark job: all datasets → lineage_edges.parquet (5.5)
+│   │   └── evaluate.py           ✅ Precision/recall of 5 rules vs the AI-made labels (5.4)
 │   │
 │   ├── checks/                   STEP 5b–d — other trust checks
-│   │   ├── license_conflicts.py  ⏳ Walk the graph, flag conflicts
-│   │   ├── duplicates.py         ⏳ Spark MinHash LSH near-duplicates
+│   │   ├── __init__.py           ✅
+│   │   ├── license_conflicts.py  ✅ Check every edge's licenses; DuckDB job (5.6)
+│   │   ├── license_conflicts_spark.py ✅ Same check in Spark, compared with DuckDB (5.6b)
+│   │   ├── card_text.py          ✅ Card → shingles, Jaccard; reference for the Spark job (5.7a)
+│   │   ├── duplicates.py         ✅ Spark job: NGram, HashingTF, MinHashLSH, recall check (5.7b)
 │   │   └── health.py             ⏳ Last update, missing sections, abandoned
 │   │
 │   ├── scoring/                  STEP 6
@@ -488,9 +544,9 @@ datatrust/
 ├── data/                         Data (big files NOT in Git)
 │   ├── raw/                      ✅ datasets.jsonl + cards.jsonl (gitignored, 54.5 MB)
 │   ├── clean/                    ✅ datasets.parquet (5,000 rows, 34 columns, 2.3 MB, gitignored)
-│   ├── output/                   ✅ folder (scores/reports later)
+│   ├── output/                   ✅ lineage_edges (5.5), license_conflicts[_spark] (5.6/5.6b), card_duplicates (5.7b) .parquet; scores later (gitignored)
 │   ├── samples/                  ✅ folder (small committed samples later)
-│   └── labels/                   ✅ folder; lineage_gold.csv + LABELING_GUIDE.md ⏳ (Step 5)
+│   └── labels/                   ✅ LABELING_GUIDE.md + lineage_gold.csv (100 rows, labels to fill) — committed
 │
 ├── docker/
 │   └── spark.Dockerfile          ✅ Python 3.12 + Java 17 + PySpark + pytest/ruff (4.6)
@@ -512,16 +568,28 @@ datatrust/
 │   ├── test_clean_rules.py       🆕✅ 13 tests
 │   ├── spark/__init__.py         🆕✅ Spark tests package (skipped on Windows)
 │   ├── spark/test_clean_metadata_spark.py 🆕✅ 7 tests that run the real Spark job (Docker)
-│   └── test_extract_links.py, test_license_conflicts.py, test_duplicates.py,
-│       test_health.py, test_trust_score.py, test_api.py      ⏳
+│   ├── spark/test_build_graph_spark.py 🆕✅ 6 Spark tests for the lineage graph (Docker)
+│   ├── spark/test_license_conflicts_spark.py ✅ 5 Spark tests, incl. same answer as DuckDB (Docker)
+│   ├── test_make_label_sample.py 🆕✅ 8 tests
+│   ├── test_name_resolver.py     🆕✅ 6 tests
+│   ├── test_extract_links.py     ✅ 12 tests
+│   ├── test_phrase_links.py      🆕✅ 17 tests
+│   ├── test_evaluate.py          🆕✅ 12 tests
+│   ├── test_edges.py             🆕✅ 8 tests
+│   ├── test_license_conflicts.py ✅ 14 tests
+│   ├── test_card_text.py         ✅ 15 tests
+│   ├── spark/test_duplicates_spark.py ✅ 6 Spark tests, incl. Spark = Python words (Docker)
+│   └── test_health.py, test_trust_score.py, test_api.py      ⏳
 │
 ├── docs/
 │   ├── PROJECT_HANDBOOK.md       🆕✅ This document
-│   └── architecture.md, scoring.md, lineage_evaluation.md, api.md,
+│   ├── lineage_evaluation.md     ✅ Lineage precision/recall results and decision (5.4)
+│   ├── code_audit.md             ✅ Audit of Steps 3–5.7b: 12 confirmed findings, fix plan (Q2a)
+│   └── architecture.md, scoring.md, api.md,
 │       decisions.md, limitations.md                         ⏳ (Step 11)
 │
-└── .github/                      ⏳ STEP 9–10
-    ├── workflows/ci.yml          ⏳ Lint + tests on every push/PR
+└── .github/                      🔄 CI early (Q1); the rest in STEP 9–10
+    ├── workflows/ci.yml          ✅ Lint + tests (Linux, Windows) + Spark tests on every push/PR (Q1)
     ├── workflows/refresh_data.yml ⏳ Scheduled collect → pipeline → publish
     ├── workflows/deploy_api.yml  ⏳ Push API to HF Spaces on new tag
     └── pull_request_template.md  ⏳ PR checklist
@@ -557,17 +625,35 @@ datatrust/
 | Data quality checks | Row counts, unique keys, required fields checked before saving | Step 4.5 | ✅ |
 | Separating logic from the engine | Plain-Python rules tested on Windows, called by Spark | Steps 4.2–4.6 | ✅ |
 | Cross-row rules with Spark | `groupBy` + `agg` per author, joined back to every row | Step 4.6 | ✅ |
+| Graph data as tables | An edge list (child → parent) in Parquet, built with a UDF returning lists + `explode` | Step 5.5 | ✅ |
+| Separating network from computation | An online step fills a cache; the Spark job runs offline | Step 5.5 | ✅ |
+| License compatibility rules | Parent/child license category rules with user-facing reasons | Step 5.6 | ✅ |
+| Choosing the tool by data size | DuckDB for small joins, Spark for heavy jobs | Step 5.6 | ✅ |
+| Broadcast joins (Spark) | Copy the small table to every worker; read the plan with `explain()` | Step 5.6b | ✅ |
+| Rules as data, not UDFs | Join a rules table + `when/otherwise` instead of a Python function per row | Step 5.6b | ✅ |
+| Cross-engine checking | Same job in DuckDB and Spark, compared with `exceptAll` | Step 5.6b | ✅ |
+| Text similarity basics | Shingles (word n-grams) and Jaccard similarity; regexes valid in Python and Java | Step 5.7a | ✅ |
 | Testing Spark code | Session fixture, tiny hand-made input files, `collect()`, skipping where Spark is missing | Step 4.6 | ✅ |
 | Heuristic design from data | Comparing candidate rules/thresholds on real data before choosing | Step 4.6 | ✅ |
 | Graph building | Lineage nodes/edges, walking a graph | Step 5 | ⏳ |
-| Similarity search | MinHash LSH for near-duplicates at scale | Step 5 | ⏳ |
-| Evaluation metrics | Precision and recall on a hand-labeled set | Step 5 | ⏳ |
+| Similarity search | MinHash LSH for near-duplicates at scale (`HashingTF`, `MinHashLSH`, `approxSimilarityJoin`) | Step 5.7b | ✅ |
+| Spark ML feature transformers | `NGram`, `HashingTF` (and why hash collisions are rare at 2²⁴ slots) | Step 5.7b | ✅ |
+| Measuring an approximate method | Exact answer via an inverted index (self-join), recall = found ÷ exact | Step 5.7b | ✅ |
+| Regex differences between engines | Java vs Python `\w`; found by comparing outputs on all real data | Step 5.7b | ✅ |
+| Evaluation metrics | Precision, recall, F1, false alarms on a labeled set; comparing rules fixed in advance | Step 5.4 | ✅ |
+| Error analysis | Grouping every wrong and missed answer by cause before deciding | Step 5.4 | ✅ |
 | Scoring design | Explainable weighted scores | Step 6 | ⏳ |
-| SQL / DuckDB | Querying Parquet fast | Step 7 | ⏳ |
+| SQL / DuckDB | Querying Parquet fast (first used in 5.1; the API uses it in Step 7) | Steps 5.1, 7 | 🔄 |
+| Building an evaluation set | Stratified sampling, fixed seeds, written labeling rules, protecting labels | Step 5.1 | ✅ |
+| Entity resolution | Turning written names into canonical IDs (known list → cache → API redirects) | Step 5.2 | ✅ |
+| Candidate generation | Collecting possible answers with their evidence, deciding later with measurements | Step 5.2 | ✅ |
+| Rule-based information extraction | Cue-anchored windows, dictionary (gazetteer) matching, precision guards | Step 5.3 | ✅ |
 | API design | FastAPI, Pydantic, CORS, error responses | Step 7 | ⏳ |
 | Frontend | React, Vite, routing, fetching JSON | Step 8 | ⏳ |
 | Badges / SVG | shields.io endpoint badges | Step 8 | ⏳ |
-| CI/CD | GitHub Actions: tests, cron refresh, deploy | Step 9–10 | ⏳ |
+| CI/CD | GitHub Actions: tests, cron refresh, deploy | Q1 (CI), Steps 9–10 | 🔄 |
+| CI design | Job matrix (Linux + Windows), Java setup, caching, least-privilege permissions, fail-loud import check | Q1 | ✅ |
+| Code auditing | Reading for bugs, proving each with an experiment, measuring coverage, ranking by severity | Q2a | ✅ |
 | Cloud deployment (free tier) | HF Spaces, HF dataset repo, Cloudflare Pages | Step 10 | ⏳ |
 | Technical writing & launch | README, architecture doc, limitations, launch post | Step 11 | ⏳ |
 | Embeddings & vector search (optional) | Text → numbers by meaning; find nearest neighbours | Steps 5, 7 | ⏳ optional |
@@ -585,15 +671,26 @@ datatrust/
 | Backoff (exponential) | Waiting longer after each failed try (2s, 4s, 8s…) so a struggling server can recover. |
 | Branch | A separate line of work in Git so `main` always stays working. |
 | Cache (Docker layer) | Docker remembers finished build steps and skips them next time. |
+| Cache (answers) | A saved copy of answers we already got, so we never ask the same question twice. |
+| Candidate | A possible answer (here: a possible parent) kept with its evidence until we decide. |
+| Cue | A word near a link ("based on", "subset") that hints the link means "built from". |
+| Broadcast join (Spark) | A join where the small table is copied to every worker, so the big table is not shuffled. |
+| `approxSimilarityJoin` (Spark ML) | Joins two tables, comparing only rows that share a MinHash bucket; returns pairs under a distance. |
 | `cache()` (Spark) | Keep a computed table in memory so later steps reuse it instead of recomputing it. |
 | `coalesce(1)` (Spark) | Merge all partitions into one before writing, so the output is a single file. (Not the same as `F.coalesce`, which picks the first non-empty value.) |
 | Commit | A saved snapshot of your files with a message. |
 | `collect()` (Spark) | Bring a (small!) Spark table back into plain Python as a list of rows. |
 | Container / Image | An image is a packaged Linux "box"; a container is one running copy of it. |
 | Aggregation (`groupBy` + `agg`) | Squash many rows into one per group, e.g. count repos per author. |
+| Gazetteer / name index | A dictionary of known names used to recognise them in text. |
 | Heuristic | A practical rule of thumb that is usually right but not always (like our not-a-dataset flag). |
 | DataFrame | A table with named columns that Spark spreads across CPU cores. |
+| DuckDB | A small SQL database engine that runs inside Python and reads Parquet files directly. |
+| Edge (graph) | One link in a graph; here "child dataset → parent dataset". |
+| License conflict | A child dataset's license allows something its parent's license forbids. |
+| Edge list | A table with one row per edge — the simplest way to store a graph. |
 | Embedding | A list of numbers that represents the *meaning* of a text, so similar texts get similar numbers. |
+| Gold labels | Answers checked by a human, used as the "truth" to measure a program's accuracy. |
 | Hallucination | When an AI model states something confidently that is not true. |
 | LLM | Large Language Model — an AI that reads and writes text (e.g. Claude, Llama, Qwen). |
 | MCP | Model Context Protocol — an open standard that lets AI assistants call tools and read data from programs you write. |
@@ -603,24 +700,38 @@ datatrust/
 | RAG | Retrieval-Augmented Generation — first find relevant real information, then give it to an LLM to answer from. |
 | Vector search | Finding the stored embeddings closest to a query's embedding. |
 | Dataset card | A dataset's README.md on HF: a YAML header plus free text. |
+| `exceptAll` (Spark) | Rows of one table that are not in another (keeping duplicates); used to compare two outputs. |
+| `explain()` (Spark) | Prints the physical plan — the steps Spark will really run (joins, scans, shuffles). |
 | `explode` | Spark function that turns one row with a list into one row per list item. |
 | Fast-forward (Git) | Updating a branch by simply moving it ahead to newer commits, with no merge needed. |
 | Fixture (pytest) | Shared setup that tests can ask for by name. |
 | Front matter | The YAML block between the first two `---` lines of a card. |
 | HDFS / Hadoop | A system for spreading files across many computers (not needed here). |
+| Hash collision | Two different inputs getting the same hash number. |
+| `HashingTF` (Spark ML) | Turns a list of words/shingles into a vector by hashing each one to a slot number. |
+| Inverted index | A table from each item (here a shingle) to the records containing it; used to find exact pairs. |
+| Jaccard similarity | Shared items ÷ all items of two sets: 0 = nothing shared, 1 = the same. |
 | JSONL | A file with one JSON object per line. |
 | Left join | Combine two tables by a shared key, keeping every row of the left table even if the right has no match. |
 | Lineage | Which dataset was built from which — the family tree. |
+| `left_anti` join | Keep the rows of the left table that have NO match on the right. |
 | Linter | A tool that checks code for mistakes and messy style. |
 | Local mode (`local[*]`) | Spark running on one computer using all its cores. |
-| MinHash LSH | A trick to find "probably similar" items without comparing every pair. |
+| MinHash LSH | A trick to find "probably similar" items without comparing every pair: each item gets a few short fingerprints, and only items sharing one are compared. |
+| `NGram` (Spark ML) | Turns a list of words into runs of N words in a row (our shingles). |
 | Mount (volume) | Making a laptop folder appear inside a container. |
 | Parquet | A compressed, typed file format for tables. |
 | Partition | A chunk of data Spark works on in parallel. |
 | Precision / Recall | Of the links we found, how many were right / of the real links, how many we found. |
+| F1 | One score that combines precision and recall (high only when both are high). |
+| TP / FP / FN | True positive (found and right) / false positive (found but wrong) / false negative (missed). |
 | Pull Request (PR) | A GitHub page asking to merge a branch into `main`. |
 | Rate limit | The maximum requests a server allows in a time window (HF: per 5 minutes). |
+| Seed (random) | A starting number for a random generator; the same seed always gives the same "random" choice. |
+| Shingle | A run of N words in a row from a text (here N = 5); copied sentences share shingles. |
 | Skip (pytest) | A test that is deliberately not run in some environments, and reported as "skipped". |
+| Stratified sample | Picking a fixed number from each group, so every kind of case is tested. |
+| Redirect | When a website sends you from an old address to the new one (HF does this for renamed datasets). |
 | Regex | A mini-language for describing text patterns. |
 | Remote (`origin`) | The online copy of the repo on GitHub. |
 | Schema | The list of columns in a table and the type of each. |
@@ -631,6 +742,7 @@ datatrust/
 | Release (GitHub) | A GitHub page built on a tag, with notes describing that version. |
 | Token | A password-like key that lets a program use your account. |
 | UDF | User-Defined Function — your own Python function that Spark runs on every row. |
+| `when` / `otherwise` (Spark) | Spark's if / elif / else for building a column. |
 | Virtual environment | A private set of Python libraries for one project. |
 | Word boundary (`\b`) | Regex marker so "use" matches the word "use" but not "because". |
 | YAML | A simple text format for settings and tables. |
@@ -1028,6 +1140,595 @@ its own `git push origin v0.1.0`.
 **Lesson:** if `git pull` says "Already up to date" right after you think you merged, stop and check the PR page.
 Always tag **after** the merge has arrived on your laptop.
 
+### Step 5.1 — Lineage test set, AI-labeled ✅ (2026-11-26)
+
+**Goal:** a "gold" answer sheet — for 100 real datasets, which HF datasets each one was built from —
+so the lineage detector's accuracy can be **measured** (precision and recall), not guessed.
+
+**What the data showed first** (3,041 real, documented datasets; measured with DuckDB):
+78 name real parents in `source_datasets` (166 more only say `original`); 220 link to another HF dataset in
+their description/sources sections; 303 use phrases like "based on" / "derived from".
+
+**How the code works:**
+- `requirements.txt` — adds **DuckDB 2.0.1**: SQL directly on Parquet files, on Windows, no Spark needed.
+  (Its new lambda syntax is `lambda x: …`; the old `x -> …` arrow now raises an error.)
+- `datatrust/lineage/make_label_sample.py`:
+  - `load_candidates()` — DuckDB query: datasets with a README that are not flagged as junk (3,041).
+  - `assign_stratum()` — one group per dataset, strongest signal first: `source_field` → `hf_link` →
+    `phrase` → `no_signal`.
+  - `pick_sample()` — **stratified sample**: 25 random datasets per group, with a fixed **seed** (42) so the
+    same data always gives the same sample. The `no_signal` group checks for false alarms.
+  - `make_label_row()` — dataset ID, group, URL, the `source_datasets` value, a 400-character text hint,
+    and four empty columns for you: `true_parents`, `external_sources`, `confidence`, `notes`.
+  - `write_labels()` — writes `data/labels/lineage_gold.csv` (UTF-8 with a marker so Excel shows
+    non-English text) and **refuses to overwrite** an existing file unless `--force` is given.
+- `data/labels/LABELING_GUIDE.md` — the labeling rules: what counts as a parent (taken / built /
+  translated / filtered from, subset or extension of) and what does not (compared with, evaluated on,
+  models, related work); how to find the right HF ID; batches, `unsure`, ~2 minutes per dataset.
+- `tests/test_make_label_sample.py` — 8 tests (group order, `original` is not a parent, repeatable sample,
+  small groups, empty fill-in columns, **existing labels never overwritten**, non-English text survives).
+
+**Bug found and fixed (Step 4.3 code):** the preview showed `[Needs More Information]`, the **older** HF
+template placeholder (20 cards), still counted as content. Added to `PLACEHOLDERS` in `parse_cards.py`
+(+1 test assertion); cleaning job re-run (sources sections 498 → 488); sample regenerated before any labeling.
+
+**Commands:**
+```
+git switch -c feature/lineage
+pip install -r requirements-dev.txt                       # adds duckdb (already installed during testing)
+pytest                                                    # 103 passed, 1 skipped
+ruff check .
+docker compose run --rm pipeline python -m datatrust.pipelines.clean_metadata   # re-run after the fix
+python -m datatrust.lineage.make_label_sample             # → data/labels/lineage_gold.csv (100 rows)
+```
+Note: `requirements.txt` changed, so the **next** `docker compose build pipeline` reinstalls the Python
+libraries (several minutes). The current image still runs every job (none of them needs DuckDB yet).
+
+**Commits (6):**
+```
+build: add DuckDB for reading Parquet on Windows
+fix: treat old HF template placeholder as empty
+feat: add lineage labeling sample script
+test: add labeling sample tests
+docs: add lineage labeling guide and sample
+docs: update project handbook for step 5.1
+```
+**Labels made (2026-11-26) — by Claude, at your request:** you chose "I label all 100 alone" over
+"I draft, you verify" and "you label". So the set is **AI-labeled, not hand-labeled**, and is described that
+way everywhere (guide, this handbook, later the README). How it was done:
+- Every card was read from the collected raw data (`data/raw/cards.jsonl`), group by group, **before any
+  detector code existed**. Long compilation cards (K2, geodesic, LongBench, LoquaciousSet, NatureLM) had
+  their full source tables extracted.
+- Names without links were matched to official HF uploads through the HF search API
+  (e.g. HOIGen-1M → `HOIGen/HOIGen-1M`, WikiAuto → `chaojiang06/wiki_auto`).
+- All **82 distinct parent IDs were checked** against the HF API: 77 exist; 5 were deleted from HF after
+  the cards were written (`cerebras/SlimPajama-627B`, `Samsung/samsum`, `allenai/s2orc`,
+  `ArtifactAI/arxiv_s2orc_parsed`, `geodesic-research/sft-mcqa-reasoning-mix`) — kept as parents and
+  noted in `notes`.
+- New rules decided while labeling were added to the guide: raw sources (Wikipedia, Common Crawl, Reddit,
+  GitHub, figshare, ModelScope) are external even when `source_datasets` names them; direct parents only;
+  re-uploads/repacks/"version 2 of" count; siblings, companions and children do not; deleted parents stay.
+
+**Result:** 100 rows, 0 empty; confidence 67 `sure` / 33 `unsure`; 44 datasets have at least one HF parent
+(source_field 18, hf_link 14, phrase 8, **no_signal 4** — e.g. `RMT-team/babilong` → bAbI + PG-19 and
+`argilla/databricks-dolly-15k-curated-en` → Dolly, whose links sit outside the sections the sampler read);
+**92 parent links** in total.
+
+**Commits for the labels:**
+```
+test: add AI-made lineage gold labels
+docs: record labeling rules and who labeled the set
+docs: update project handbook for lineage labels
+```
+
+
+### Step 5.2 — Lineage links from structured signals ✅ (2026-11-26)
+
+**Goal:** for each dataset, collect **candidate parents** from the two most reliable signals — the card's
+`source_datasets` field and `huggingface.co/datasets/...` links — and record how each was found. This step
+only *collects*; Step 5.4 measures which candidates to trust against the labels.
+
+**What the data showed first:**
+- `source_datasets` has 110 distinct values: `original` (166), `extended|wikipedia`, `extended|other-nist`,
+  bare old names (`squad`, `lambada`, `imagenet-1k`), full IDs (`bigcode/the-stack-v2`), even paths
+  (`HuggingFaceFW/fineweb-edu/sample-350BT`).
+- Links also use old **short** names (`huggingface.co/datasets/super_glue`, 29 times) and file paths
+  (`.../resolve/...` 716, `.../blob/...` 706, `.../tree/...` 516).
+- **Key discovery:** the HF API **redirects** old names to current IDs (`squad` → `rajpurkar/squad`,
+  `imagenet-1k` → `ILSVRC/imagenet-1k`, `lambada` → `cimec/lambada`, `wikipedia` → `legacy-datasets/wikipedia`).
+
+**How the code works:**
+- `configs/lineage_rules.yaml` — values that are not parents (`original`, `extended`, `derived`, `other`,
+  `unknown`, any `other-…`), **raw sources** (wikipedia, arxiv, pubmed, pubchem, github, reddit, common crawl —
+  the same rule as the labeling guide), HF page names that are not owners (`viewer`, `docs`), and **cue
+  phrases** ("based on", "subset", "derived", "filtered", "mirror", "re-upload", "version of", …).
+- `datatrust/lineage/name_resolver.py` — `NameResolver.resolve(name)`: (1) our 5,000 known IDs
+  (case-insensitive, no network), (2) a cache, (3) the HF API (`/api/datasets/<name>`, which follows
+  redirects; 401/404 → `None`). Answers are saved to `data/raw/name_resolutions.json` (gitignored) so each
+  name is asked **once**. A broken cache file is ignored.
+- `datatrust/lineage/extract_links.py` (plain Python, no network — it receives a `resolve` function):
+  - `name_from_source_value()` — `extended|squad` → `squad`; drops non-parents and raw sources; keeps only
+    `owner/name` from paths.
+  - `name_from_link()` — handles short links, file paths (`/resolve/`, `/blob/` …), HF pages, and a full stop
+    at the end of a sentence.
+  - `parents_from_source_field()` — always `has_cue = True` (the authors' own structured statement).
+  - `parents_from_hf_links()` — removes code blocks first (examples load the dataset itself); a link is a cue
+    link if its **line** contains a cue phrase; links that resolve to **itself** (including an old owner name)
+    are dropped.
+  - `merge_candidates()` / `extract_links()` — one entry per parent: `parent_id`, `methods`, `evidence`
+    (the line, ≤ 200 chars), `has_cue`.
+- Tests: `tests/test_extract_links.py` (12) with a fake name dictionary; `tests/test_name_resolver.py` (6)
+  with a fake HF session (known IDs, API + cache, missing datasets remembered, broken cache).
+
+**Results on the 3,041 real, documented datasets** (not compared with the labels — that is Step 5.4):
+724 have ≥ 1 candidate, 356 have a cued candidate; **2,239 candidate links, only 641 cued**; methods: hf_link
+2,201, source_field 73. 896 names were looked up on HF (64 not found). The HF rate limit was hit once and the
+client waited 88 s by itself. Most frequent "parents" include `HuggingFaceFW/fineweb` (22) and the
+`PhysInOneP01…P16` repos (14–15 each) — a family of **sibling** repos linking each other without any cue,
+which is why the cue flag exists.
+
+**Commands:**
+```
+pytest            # 121 passed, 1 skipped
+ruff check .
+```
+(The real-data run used a one-off script; Step 5.5 turns it into a proper Spark job.)
+
+**Commits (6):**
+```
+feat: add lineage rules config
+feat: add dataset name resolver with cache
+test: add name resolver tests
+feat: extract parent candidates from source field and HF links
+test: add link extraction tests
+docs: update project handbook for step 5.2
+```
+
+### Step 5.3 — Lineage links from phrases ✅ (2026-11-27)
+
+**Goal:** find parents that a README names **in a sentence without a link** — "a translated version of SQuAD",
+"derived from the DROID dataset" — and add them as a third kind of candidate (`method = "phrase"`).
+
+**What the data showed first** (2,266 "built from"-style phrases in cards *outside* the test set, so the
+rules were designed without the labels): most are not about datasets at all ("based on its description",
+"derived from real personal data"), but some name real ones ("filtered version of the MultiLegalPile dataset",
+"version of SEED-Bench", "derived from OpenMathReasoning").
+
+**How the code works:**
+- `configs/lineage_rules.yaml` — new `phrase_cues` (21 phrases: "based on", "derived from", "subset of",
+  "translated from", "version of", "mirror of", …), `phrase_window_words: 10`, and `generic_names`
+  (dataset names that are ordinary words: data, code, math, news, …).
+- `datatrust/lineage/phrase_links.py` (plain Python, no network):
+  - `name_key()` — squeezes a name: "CoNLL-2003" → `conll2003`, "Natural Questions" → `naturalquestions`,
+    so different spellings match.
+  - `is_matchable()` — ≥ 4 characters, or short with letters **and** digits (`c4`, `gsm8k`); never generic
+    names or raw sources.
+  - `build_name_index()` — key of each **name** (part after `owner/`) → full ID; on a tie the most-downloaded
+    dataset wins. Built from our real datasets + every ID the name resolver has found (3,795 names).
+  - `window_words()` — up to 10 words after the cue, stopping at the sentence end; Markdown links become their
+    words, punctuation is stripped, a comma is kept as its own "word" so lists can be read.
+  - `looks_like_name()` — the matched words must contain a **capital letter or a digit** ("SQuAD", "MMMU",
+    "gsm8k"); plain lowercase words are rejected.
+  - `longest_name_at()` / `match_names()` — the name must come **right after** the cue (after "the/a/our…");
+    a second name counts only after "and", ",", "+"; longer names are tried first ("Natural Questions" before
+    "Natural"); "dataset/corpus/benchmark" after a name is skipped.
+  - `find_phrase_mentions()` — runs all of this for every cue in the README (code blocks removed); never
+    returns the dataset itself.
+- `extract_links.py` — new `parents_from_phrases()` and an optional `name_index` argument to `extract_links()`
+  (without it, behaviour is exactly as in 5.2). `load_lineage_rules()` now keeps numbers (the window size).
+- `tests/test_phrase_links.py` — 17 tests, including real cases from the data.
+
+**Bugs found on the way (fixed before committing):**
+1. Datasets named after **ordinary words** matched everyday text: "collected from **multiple** sources" →
+   `nuprl/MultiPL-E` (its key is "multiple"), "based on **language** type" → `livebench/language`,
+   "**various**", "**massive**", "**videos**". Fix: `looks_like_name()` (names have a capital or a digit).
+2. "version of **gsm8k math reasoning** dataset" matched `gsm8k` **and** `IFM/Math-Reasoning`. Fix: a second
+   name needs a joining word.
+3. A trailing full stop ("C4."), Markdown links, and a comma swallowed into a name ("SQuAD ," squeezes to
+   "squad") — caught by tests.
+
+**Results on the 3,041 real datasets** (not compared with labels): 142 phrase candidates in 126 datasets;
+**64 are new parents** no link or field had found (63 datasets) — e.g. `MMMU/MMMU_Pro → MMMU/MMMU`,
+`monology/pile-uncopyrighted → EleutherAI/pile`, `InternRobotics/OmniWorld → cadene/droid`,
+`BAAI/TACO → codeparrot/apps`, `tiange/Cap3D → allenai/objaverse`. First attempt (before the fixes):
+116 new parents, many of them wrong.
+
+**Commands:**
+```
+pytest            # 138 passed, 1 skipped
+ruff check .
+```
+
+**Commits (5):**
+```
+feat: add phrase cues and generic names to lineage rules
+feat: find parent datasets named in sentences
+feat: add phrase signal to link extractor
+test: add phrase matching tests
+docs: update project handbook for step 5.3
+```
+
+### Step 5.4 — Grade the lineage detector ✅ (2026-11-27)
+
+**Goal:** measure, with numbers, how well the detector finds parents — against the 100-row label set — and
+choose which rule DataTrust uses. Full report: [`docs/lineage_evaluation.md`](lineage_evaluation.md).
+
+**Fairness choices made BEFORE seeing any result:**
+- Five rules ("policies") were fixed in code first: `field_only`, `field_cued_links`, `field_all_links`,
+  `field_cued_links_phrases`, `everything`.
+- No detector rule was changed after seeing the results (that would inflate the score); improvement ideas
+  are listed in the report for checking on **new** labels.
+
+**How the code works (`datatrust/lineage/evaluate.py`):**
+- `load_gold()` — labels → `{dataset: set of parents}`; `none` = no parents; option `only_sure`.
+- `keep_candidate()` / `predicted_parents()` — apply one policy to the detector's candidates.
+- `score()` — counts **TP** (found and right), **FP** (found but wrong), **FN** (missed) over
+  (dataset, parent) pairs → **precision** = TP/(TP+FP), **recall** = TP/(TP+FN), **F1**, plus
+  **false alarms** (datasets labeled "no parent" that still got one). `safe_divide()` avoids dividing by 0.
+- `list_errors()` — every wrong and missed parent, for error analysis.
+- `run_detector()` — runs the real detector (5.2 + 5.3) on the 100 datasets, with and without phrases, using
+  DuckDB for the clean table, the raw cards, and the cached name resolver.
+- `normalize_gold()` — **grading fix found during the run**: labeled IDs go through the same resolver, so a
+  renamed dataset (`ptx0/photo-concept-bucket` → `bghira/photo-concept-bucket`) is not counted as one wrong
+  plus one missed. Applies to every policy equally; it changes grading, not the detector.
+- `tests/test_evaluate.py` — 12 tests (each policy, the maths, case-insensitive IDs, renames, errors, CSV).
+
+**Results (all 100 rows; 92 labeled links):**
+
+| Rule | Precision | Recall | F1 |
+|---|---|---|---|
+| field_only | 0.72 | 0.14 | 0.24 |
+| **field_cued_links** (chosen) | **0.76** | 0.51 | 0.61 |
+| field_all_links | 0.57 | 0.68 | 0.62 |
+| field_cued_links_phrases | 0.71 | 0.52 | 0.60 |
+| everything | 0.55 | 0.70 | 0.62 |
+
+On the 67 `sure` rows the chosen rule scores **0.81 / 0.65 / 0.72**. 8 labeled links point to datasets deleted
+from HF, so the best possible recall is 0.91.
+
+**What it means:** the card field is precise but rare; the cue filter trades recall for precision; phrase
+matching added 1 right and 5 wrong parents on this set; most wrong parents are children/siblings/companions
+mentioned on a line with a cue word (8 of 15), and 5 of 15 are disputed label decisions on `unsure` rows.
+
+**Decision:** lineage will drive license-conflict warnings, where a wrong parent is a false accusation — so
+**precision first**. **Strong edges** = `field_cued_links` (used for warnings and the score); **weak edges**
+(uncued links, phrases) are kept with evidence and shown as "mentioned", never used for warnings.
+
+**Commands:**
+```
+pytest                                              # 150 passed, 1 skipped
+ruff check .
+python -m datatrust.lineage.evaluate                # the tables
+python -m datatrust.lineage.evaluate --errors --policy field_cued_links   # + every error
+```
+
+**Commits (4):**
+```
+feat: add lineage evaluation against the labels
+test: add lineage evaluation tests
+docs: add lineage evaluation report
+docs: update project handbook for step 5.4
+```
+
+### Step 5.5 — The lineage graph (Spark job) ✅ (2026-11-27)
+
+**Goal:** run the detector on **every** documented dataset and save the family tree as a table:
+`data/output/lineage_edges.parquet`, one row per edge child → parent, each marked **strong** or **weak**.
+
+**Design — network and computation are separate** (like collector → pipeline in Steps 3–4):
+1. `python -m datatrust.lineage.refresh_names` (network) — finds every name in the cards and asks the HF API
+   about new ones, saving `data/raw/name_resolutions.json` (904 names: 839 exist, 65 do not).
+2. `docker compose run --rm pipeline python -m datatrust.lineage.build_graph` (Spark, **offline**) — reads the
+   cache; unknown names are simply dropped.
+
+**How the code works:**
+- `datatrust/lineage/edges.py` (plain Python) — `keep_candidate()` (the 5 rules, **moved here** from
+  `evaluate.py`, which now imports it), `STRONG_POLICY = "field_cued_links"` (the rule chosen in 5.4),
+  `edge_strength()` → `strong` / `weak`, `to_edge_rows()`.
+- `datatrust/lineage/refresh_names.py` — `read_datasets()` (DuckDB), `read_card_texts()`,
+  `resolve_all_names()` (runs the structured extractor with an **online** resolver, which fills the cache).
+- `datatrust/lineage/build_graph.py` (Spark):
+  - `prepare_extractor()` — on the driver: an **offline** `NameResolver` (`client=None`), the rules, and the
+    same phrase name index as 5.3/5.4; Spark copies them to its workers with the UDF.
+  - `extract_edges()` — documented datasets **left-joined** with their README text; a **UDF** returns a list of
+    edges per dataset (`EDGES_SCHEMA`); **`explode`** turns each list into one row per edge.
+  - `add_collection_flag()` — left join on lowercase IDs → `parent_in_collection` (is the parent one of our 5,000?).
+  - `check_edges()` — quality checks: no self-edges, no duplicate child→parent pair, strength only strong/weak.
+  - `print_summary()` — edges by strength, parents inside/outside our collection, most-used parents.
+- Tests: `tests/test_edges.py` (8, plain), `tests/spark/test_build_graph_spark.py` (6, Spark in Docker:
+  field + phrase merge into one strong edge, a cued link to a parent outside the collection, an uncued link
+  is weak, self-edges and duplicates are rejected).
+- Docker image rebuilt (it still lacked DuckDB from 5.1).
+
+**Results (real data):** **2,303 edges** — 654 strong (364 child datasets), 1,649 weak (552). Same total as
+the plain-Python runs in 5.2 + 5.3 (2,239 + 64), so Spark and plain Python agree. Of the strong edges, 334
+point to datasets in our collection and 320 to datasets outside it. Most-used parents (strong):
+`HuggingFaceFW/fineweb` 16, `vLAR/PhysInOne` 14, `bigcode/the-stack-v2` 10, `HuggingFaceFW/fineweb-edu` 7.
+Job time ~80 s.
+
+**Commands:**
+```
+pytest                                                                 # Windows: 158 passed, 2 skipped
+docker compose build pipeline                                          # needed once (DuckDB)
+docker compose run --rm pipeline pytest                                # Docker: 171 passed (incl. 13 Spark tests)
+python -m datatrust.lineage.refresh_names                              # network: fill the name cache
+docker compose run --rm pipeline python -m datatrust.lineage.build_graph   # → lineage_edges.parquet
+```
+
+**Commits (6):**
+```
+refactor: move lineage policy rules into edges module with edge strength
+test: add lineage edge tests
+feat: add name refresh step for lineage
+feat: add Spark lineage graph job
+test: add Spark tests for the lineage graph
+docs: update project handbook for step 5.5
+```
+
+### Step 5.6 — License conflicts along the graph ✅ (2026-11-27)
+
+**Goal:** for every lineage edge child → parent, check whether the child's license breaks the parent's —
+e.g. the parent is **non-commercial** but the child says **MIT**. Results:
+`data/output/license_conflicts.parquet`.
+
+**What the data showed first** (license categories on the 654 strong edges): permissive → permissive 152
+(fine); possible conflicts such as non-commercial → permissive (5) and share-alike → permissive (6); and 320
+strong edges to parents **outside** our collection, whose license we do not know.
+
+**How the code works:**
+- `configs/license_rules.yaml` — `unknown_categories` (custom, unclear, missing: cannot be checked) and, per
+  **parent** category, which **child** categories conflict and the plain-English reason shown to users:
+  - non_commercial → child must not allow commercial use;
+  - no_derivatives → no derived dataset may be shared;
+  - share_alike → derived data must keep the same share-alike license;
+  - restricted_use → use restrictions must be passed on.
+  Permissive and public-domain parents never conflict (attribution cannot be checked from a card). A child
+  that is **stricter** than its parent is fine.
+- `datatrust/checks/license_conflicts.py`:
+  - `load_conflict_rules()` — fails loudly on a misspelled category (checked against `CATEGORY_ORDER`).
+  - `check_edge()` → `conflict` (+ reason), `ok`, `parent_unknown` (outside parent or unknown license), or
+    `child_unknown`. Unknown is **never** reported as ok.
+  - `read_edges_with_licenses()` — one **DuckDB** query: edges joined with the clean table twice (child and
+    parent; LEFT join for the parent, which may be outside the collection).
+  - `check_all()`, `write_results()` (DuckDB `COPY … TO … (FORMAT parquet)`), `print_summary()`.
+  - **Why DuckDB, not Spark:** it is a join of ~2,300 rows; DuckDB does it in about a second on Windows.
+    Spark is kept for the heavy jobs — picking the tool by data size is part of the design.
+- `tests/test_license_conflicts.py` — 14 tests (10 parent/child pairs, reason text, unknowns, a typo in the
+  rules file, writing and reading back Parquet).
+
+**Results (real data):** 2,303 edges checked. **Strong edges: 13 conflicts**, 193 ok, 402 parent unknown,
+46 child unknown. (Weak edges: 61 conflicts — never shown as warnings.) Examples of strong conflicts:
+`allenai/tulu-3-sft-mixture` (ODC-By) ← `HuggingFaceH4/no_robots` (CC BY-NC 4.0);
+`m-a-p/CodeFeedback-Filtered-Instruction` (Apache-2.0) ← `nickrosh/Evol-Instruct-Code-80k-v1` (CC BY-NC-SA 4.0);
+`joelniklaus/MultiLegalPile_Wikipedia_Filtered` (CC BY 4.0) ← `joelniklaus/Multi_Legal_Pile` (CC BY-NC-SA 4.0).
+Probably too strict: `speechbrain/LoquaciousSet` ← `MLCommons/peoples_speech`, whose several licenses are
+reduced to the strictest (share-alike) by the Step 4.2 rule.
+
+**Commands:**
+```
+pytest                                      # 172 passed, 2 skipped
+python -m datatrust.checks.license_conflicts
+```
+
+**Commits (4):**
+```
+feat: add license conflict rules
+feat: check license conflicts along lineage edges
+test: add license conflict tests
+docs: update project handbook for step 5.6
+```
+
+### Step 5.6b — License conflicts in Spark (practice) ✅ (2026-11-28)
+
+**Why this step exists:** learning Spark is a main goal of the project. Step 5.6 used DuckDB (right
+for ~2,300 rows), so 5.6b writes the **same check in Spark** as practice — and proves both give the
+same answer. Results: `data/output/license_conflicts_spark.parquet`.
+
+**How the code works** (`datatrust/checks/license_conflicts_spark.py`):
+- `rules_to_dataframe()` — turns the YAML rules into a tiny DataFrame, one row per conflicting
+  (parent category, child category) pair with its reason. Schema given as a **DDL string**
+  (`"parent_category STRING, …"`).
+- `licenses_for()` + `join_licenses()` — two **broadcast joins** with the clean table: inner for the
+  child, left for the parent (may be outside the collection). IDs compared in lowercase.
+- `add_status()` — a third broadcast **left join** with the rules table, then `F.when(...).otherwise(...)`
+  gives the status in the same order as `check_edge()`. **Rules as data, not a UDF**: no Python call per
+  row, so Spark can optimize the whole plan.
+- `check_results()` — row count in = row count out (a join can silently lose or duplicate rows),
+  only the 4 known statuses, every conflict has a reason.
+- `compare_results()` — `exceptAll` in both directions against the DuckDB output; `(0, 0)` = same answer.
+- `main()` — `--explain` prints Spark's **physical plan**: three `BroadcastHashJoin`s, no shuffle.
+- `tests/spark/test_license_conflicts_spark.py` — 5 Spark tests: rules table size; **every** parent
+  category (+ outside parent) × **every** child category agrees with `check_edge()`; case-insensitive IDs;
+  the lost-rows check; same answer as the DuckDB job on a small example.
+
+**Results (real data):** 2,303 edges, identical counts to Step 5.6 (strong: 13 conflict, 193 ok,
+402 parent unknown, 46 child unknown). `Compared with DuckDB: 0 rows only in Spark, 0 only in DuckDB`.
+
+**Commands:**
+```
+python -m datatrust.checks.license_conflicts                                     # DuckDB version first
+docker compose run --rm pipeline python -m datatrust.checks.license_conflicts_spark
+docker compose run --rm pipeline python -m datatrust.checks.license_conflicts_spark --explain
+docker compose run --rm pipeline pytest     # 190 passed (incl. 18 Spark tests)
+```
+
+**Commits (3):**
+```
+feat: add spark version of license conflict check
+test: add spark tests for license conflicts
+docs: update project handbook for step 5.6b
+```
+
+### Step 5.7a — Card text → shingles + Jaccard (plain Python) ✅ (2026-11-28)
+
+**Step 5.7 plan (near-duplicates):** we have README cards, not the data files, so a "near-duplicate"
+here means **two datasets whose cards are almost the same text** — usually a re-upload or a mirror.
+- **5.7a** — the rules: clean a card, cut it into shingles, measure Jaccard similarity (plain Python).
+- **5.7b** — the Spark job: boilerplate shingles found with Spark, `HashingTF` → `MinHashLSH` →
+  `approxSimilarityJoin`, exact Jaccard check, pairs written to Parquet; compared with the 5.7a reference.
+- **5.7c** — reading the pairs: which side is the original, and is the copy credited (a lineage edge)?
+
+**What the data showed first** (exploration script, exact Jaccard on 5-word shingles):
+3,047 cards; 483 too short to compare (< 20 shingles); 44 groups of **exactly** identical cards (91 cards).
+Pairs with Jaccard ≥ 0.8: 284 (134 by the same author). Different-author copies at 1.0 include
+`cais/mmlu` = `lighteval/mmlu`, `Salesforce/xlam-function-calling-60k` = `lockon/xlam-function-calling-60k`,
+`princeton-nlp/SWE-bench` = `SWE-bench/SWE-bench` (a move to a new organisation). Between 0.5 and 0.8 there
+were many "same template" pairs (LeRobot robot cards) and "same family" pairs (`imagenet-1k` vs
+`imagenet_sketch`), so the near-duplicate line is set at **0.8**. 185 shingles appear in ≥ 100 cards —
+template text such as "table of contents dataset description".
+
+**How the code works:**
+- `configs/duplicate_rules.yaml` — `shingle_words: 5`, `min_shingles: 20`, `boilerplate_card_share: 0.02`,
+  `keep_jaccard: 0.5`, `duplicate_jaccard: 0.8`, `num_hash_tables: 10`, `seed: 42` (each explained in the file).
+- `datatrust/checks/card_text.py` — the plain-Python **reference** version:
+  - `CLEAN_PATTERNS` — front matter at the top, HTML comments, URLs, HTML tags; written to mean the same in
+    Python and Java, because the Spark job (5.7b) will reuse them.
+  - `WORD_PATTERN_PYTHON` / `WORD_PATTERN_JAVA` — "letters or digits in any language"; the two engines spell
+    Unicode mode differently (`[^\W_]+` vs, after the 5.7b fix, `[\p{L}\p{N}]+`).
+  - `load_duplicate_rules()` (checks the numbers), `clean_for_compare()`, `words_of()`, `shingles()` (unique,
+    sorted), `jaccard()` (two empty cards = 0.0, not duplicates), `card_shingles()` (the whole chain).
+- `tests/test_card_text.py` — 15 tests (front matter, comments/links/tags, any language, shingles, 4 Jaccard
+  cases, a copy with a new link still matches, valid patterns, rules file good and bad).
+
+**Commands:**
+```
+pytest                                      # 187 passed, 3 skipped
+```
+
+**Commits (4):**
+```
+feat: add near-duplicate rules
+feat: add card shingles and jaccard similarity
+test: add card text tests
+docs: update project handbook for step 5.7a
+```
+
+### Step 5.7b — Near-duplicate cards: the Spark MinHash LSH job ✅ (2026-12-05)
+
+**Goal:** find pairs of datasets whose README cards are almost the same text, **without comparing
+every pair** (3.3 million pairs for our 2,564 comparable cards; 5 billion for 100,000). Output:
+`data/output/card_duplicates.parquet`.
+
+**How the code works** (`datatrust/checks/duplicates.py`) — no Python UDF anywhere:
+- `read_cards()` — cards fetched OK, joined with the clean table for the author.
+- `add_words()` — `regexp_replace` with the same `CLEAN_PATTERNS` as 5.7a, `lower`, then
+  `regexp_extract_all` with `WORD_PATTERN_JAVA`.
+- `add_shingles()` — Spark ML's **`NGram`** (n = 5), then `array_distinct` + `array_sort`.
+- `remove_boilerplate()` — `explode` (one row per card + shingle) → `groupBy` + `count` → shingles in more
+  than 2% of cards (286 of them, e.g. "from datasets import load dataset" in 485 cards) → a broadcast
+  **`left_anti` join** keeps every other shingle → `collect_list` puts each card back together. Cards with
+  fewer than 20 shingles (before or after) are dropped.
+- `find_pairs()` — **`HashingTF`** (shingles → a 0/1 vector with 2²⁴ slots, so hash collisions are rare) →
+  **`MinHashLSH`** (10 hash tables, seed 42) → **`approxSimilarityJoin`** of the table with itself (only cards
+  sharing a bucket are compared; threshold = distance 0.5 + a 0.05 margin) → keep each pair once (a < b).
+- `add_exact_jaccard()` — the real Jaccard on the shingle arrays (`array_intersect` / `array_union`), keeps
+  pairs ≥ 0.5, adds `same_author` and `is_near_duplicate` (≥ 0.8).
+- `exact_pairs()` — the exact answer another way, for `--check-recall`: an **inverted index** (self-join of the
+  exploded shingles on the shingle), `groupBy` pair → shared count → Jaccard = shared ÷ (|A| + |B| − shared).
+- `measure_recall()` — `left_anti` join: exact pairs that LSH missed. `check_pairs()` — a < b, no repeats,
+  Jaccard in range.
+- `tests/spark/test_duplicates_spark.py` — 6 Spark tests: Spark words and shingles = Python's on tricky cards
+  (front matter, `---` in the middle, comments/links/tags, other languages, emoji/superscripts); template
+  shingles removed; LSH finds a copied card with the same Jaccard as Python; exact pairs agree, recall 1.0;
+  `check_pairs` catches self-pairs.
+- `requirements-pipeline.txt` — **`numpy==2.5.5`** added (Spark ML needs it); Docker image rebuilt.
+
+**Bug found by comparing the engines:** on all 3,047 real cards, Spark's shingles differed from Python's on
+**324 cards**. Java's `(?U)\w` counts the invisible emoji modifier U+FE0F (in ⚠️) and circled letters (Ⓡ) as
+word characters, and does not count superscripts (the ² in km²); Python does the opposite. Fix in
+`card_text.py`: `WORD_PATTERN_JAVA = [\p{L}\p{N}]+` ("any letter or number", exactly Python's meaning).
+After the fix: **0 cards differ**.
+
+**Results (real data, ~1.5 min incl. the recall check):** 2,564 cards compared, 286 template shingles ignored,
+**687 pairs** with Jaccard ≥ 0.5: **272 near-duplicates** (≥ 0.8) — 149 by different authors, 123 by the same
+author — and 415 "similar" pairs. **Recall vs the exact answer: 687 of 688 = 0.999** (missed:
+`nvidia/Nemotron-ClimbLab` / `nvidia/Nemotron-ClimbMix`, Jaccard 0.53). Different-author copies at 1.0 include
+`HuggingFaceFW/fineweb` / `idleengine/fineweb`, `ILSVRC/imagenet-1k` / `benjamin-paine/imagenet-1k`,
+`Salesforce/GiftEvalPretrain` / `CollectionStudio/GiftEvalPretrain`.
+
+**Commands:**
+```
+docker compose build pipeline                                              # numpy added
+docker compose run --rm pipeline python -m datatrust.checks.duplicates --check-recall
+docker compose run --rm pipeline pytest                                    # 211 passed (incl. 24 Spark tests)
+pytest                                                                     # Windows: 187 passed, 4 skipped
+```
+
+**Commits (5):**
+```
+build: add numpy for spark ml
+fix: match spark word pattern to python
+feat: find near-duplicate cards with minhash lsh
+test: add spark tests for near-duplicates
+docs: update project handbook for step 5.7b
+```
+
+### Step Q1 — Continuous integration (GitHub Actions) ✅ (2026-12-05)
+
+**Why a quality sprint:** after Step 5.7b you asked for an honest rating (7/10: strong foundation, but no
+CI, no human check of the AI labels, code not written by you, no recruiter-ready README) and set the goal
+**9.5/10 for the work done so far**. Plan Q1–Q7 is in [Quality sprint](#quality-sprint-before-57c).
+
+**Goal:** every push and every pull request is checked on GitHub's computers, not only on your laptop.
+
+**How it works** (`.github/workflows/ci.yml`) — three jobs that run at the same time:
+- `lint` — `ruff check .` on Python 3.12.
+- `tests` — all plain-Python tests on **ubuntu-latest and windows-latest** (a "matrix"; `fail-fast: false`
+  so both finish). Spark test files skip themselves there (`-rs` prints why).
+- `spark-tests` — `actions/setup-java` (Temurin **Java 17**) + `requirements-pipeline.txt`, then
+  `pytest tests/spark`. A step first **imports pyspark, numpy and pyspark.ml**: without it, a broken
+  install would make every Spark test *skip* and the run would still look green.
+- Triggers: push to any branch, pull request into `main`. `permissions: contents: read` (least privilege).
+  `concurrency` cancels an older run of the same branch. pip downloads are cached between runs.
+  Action versions: `checkout@v7`, `setup-python@v7`, `setup-java@v6` (latest releases on 2026-12-05).
+- `README.md` — CI badge at the top (it shows the status of `main`, so it stays grey until the PR in Q6).
+
+**Checked locally before pushing** (each job from a **fresh** install, so a missing requirement would show):
+fresh Windows venv: ruff clean, 187 passed + 4 Spark files skipped · plain `python:3.12-slim` Linux
+container: 187 passed + 4 skipped · Spark image: import check OK (pyspark 4.1.3), 24 Spark tests passed.
+
+**Also fixed while here:** the workflow table said Step 5 was "🔄 5.1 built" (stale since 5.2).
+
+**Commits (3):**
+```
+ci: add github actions workflow for lint and tests
+docs: add ci badge to readme
+docs: update project handbook for quality step q1
+```
+Then push (`git push`) and open the **Actions** tab on GitHub to watch the first run.
+
+### Step Q2a — Full code audit (report) ✅ (2026-12-05)
+
+**Goal:** find hidden bugs in everything built so far, **confirm each one with evidence**, and plan the fixes.
+Full report: [`docs/code_audit.md`](code_audit.md).
+
+**How:** every module read line by line; every suspicion turned into a small experiment on real data or a
+fake input; coverage measured with `coverage.py` (Windows tests + Spark tests in Docker: **72%**).
+
+**Findings (2 high, 4 medium, 6 low + 1 drift risk):**
+- 🔴 **H1** — a phrase's cue leaks onto an uncued link in `merge_candidates()`, so `field_cued_links` calls it
+  strong. **13 of 654 strong edges** are strong only because of this; the graph used a rule that 5.4 never
+  measured (5.4 ran without phrases). One strong license conflict depends on it.
+- 🔴 **H2** — after a card fails and is retried, `cards.jsonl` has two rows for that dataset; the cleaning
+  join copies the dataset and the row-count check stops the job (confirmed by experiment; 0 errors in our
+  data so far, but the scheduled refresh will hit some).
+- 🟠 **M1** — one failed name lookup crashes `refresh_names` and loses every name resolved in that run.
+- 🟠 **M2** — cards saved as `ok` are never re-downloaded, so README texts go stale on a new collection.
+- 🟠 **M3** — non-Latin headings become empty (`normalize_heading` keeps a–z only): 18 of 3,047 cards lose
+  their sections and would look undocumented — unfair to non-English datasets in the score.
+- 🟠 **M4** — 0% coverage for `run_collect.py` and `refresh_names.py`; ~50–60% for the job `main()`s.
+- 🟡 Low: `--limit 0`/negative accepted; non-ID text sent to the API (12 of 904 names); `hf.co` short links
+  missed (4 cards); `read_jsonl` skips broken lines silently; possible duplicate IDs across API pages;
+  file paths pasted into DuckDB SQL (4 files); policy names listed twice.
+
+**Fix plan:** six small batches Q2b–Q2g (see the report), each with tests, explained, and your commits.
+
+**Commits (2):**
+```
+docs: add code audit report
+docs: update project handbook for quality step q2a
+```
+
 ### Progress report / handbook (2026-11-05)
 
 - Commit `docs: add progress report` added `docs/PROGRESS.md`.
@@ -1047,11 +1748,11 @@ git status        # must say "nothing to commit, working tree clean"
 
 | Step | Goal | Main files |
 |---|---|---|
-| **5** | Lineage graph, license conflicts, near-duplicates (MinHash LSH), health; hand-labeled lineage set with precision/recall | `lineage/`, `checks/`, `data/labels/` |
+| **5.7c–5.9** | Near-duplicates: original vs copy, health checks, merge + tag `v0.2.0` (see [Step 5 sub-steps](#step-5-sub-steps)) | `lineage/`, `checks/` |
 | 6 | Trust score + "why this score" | `scoring/`, `score_weights.yaml` |
 | 7 | FastAPI API + legal notice | `api/` |
 | 8 | React website + badge | `web/`, `export/` |
-| 9 | CI, coverage, scheduled refresh | `.github/workflows/` |
+| 9 | Coverage, scheduled refresh (basic CI already done in Q1) | `.github/workflows/` |
 | 10 | Deploy (HF Spaces, HF dataset repo, Cloudflare Pages) | deploy workflow |
 | 11 | README, docs, launch | `README.md`, `docs/` |
 
@@ -1090,6 +1791,22 @@ From the top 5,000 datasets (collected 2026-10-18):
   **1,501 (30%)** had not been updated for over a year; the oldest update was 1,930 days earlier.
 - **Access:** 148 datasets are gated (121 automatic approval, 27 manual approval).
 - **Lineage field:** 268 datasets fill `source_datasets`, often with just `["original"]` (meaning not derived).
+- **Near-duplicate cards (Step 5.7b, Spark):** 272 pairs with Jaccard ≥ 0.8 after ignoring template text,
+  149 of them by different authors — e.g. `idleengine/fineweb` has the same card as `HuggingFaceFW/fineweb`.
+  (The 5.7a exploration, without template removal, found 284; 44 groups of exactly identical cards.)
+- **License conflicts (Step 5.6):** 13 conflicts on the 654 strong edges (193 ok, 402 parent unknown,
+  46 child unknown) — e.g. `allenai/tulu-3-sft-mixture` (ODC-By) built from `HuggingFaceH4/no_robots` (CC BY-NC).
+- **Lineage graph (Step 5.5):** 2,303 edges (654 strong in 364 datasets, 1,649 weak); about half of the strong
+  parents (320 of 654) are datasets outside our top-5,000 list. Most-used parent: `HuggingFaceFW/fineweb` (16).
+- **Lineage accuracy (Step 5.4, against AI-made labels):** chosen rule `field_cued_links` — precision 0.76,
+  recall 0.51 (0.81 / 0.65 on `sure` rows); 8 of 92 labeled parents were deleted from HF (recall ceiling 0.91).
+- **Lineage from sentences (Step 5.3):** 142 phrase candidates in 126 datasets; 64 new parents that no link or
+  field had shown (e.g. `MMMU/MMMU_Pro → MMMU/MMMU`, `monology/pile-uncopyrighted → EleutherAI/pile`).
+- **Lineage candidates (Step 5.2):** 724 of 3,041 real datasets have ≥ 1 structured candidate parent;
+  2,239 candidate links, only 641 on a line with a "built from" cue; sibling families (e.g. `PhysInOneP01…P16`)
+  link each other heavily without cues.
+- **Lineage signals (Step 5.1):** of 3,041 real, documented datasets, 78 name real parents in `source_datasets`,
+  220 link to another HF dataset in their description/sources, 303 use "based on"-style phrases.
 - **Not real datasets (Step 4.6):** 1,689 of the top 5,000 (**34%**) are flagged `likely_not_a_dataset`, and they
   receive **23.5% of all downloads** in the top 5,000 — download counts are heavily inflated by file hosting.
 
@@ -1119,6 +1836,36 @@ and only about 1 in 3 has a clearly usable license."*
   one repo, so neither reason fires); odd loadable video repos (`Dagonulca/figofigofigofigo`). Possible false
   positives: real data split into many undocumented parts (`nightgoodl/lasa1m-annotate-part-*`). The bulk
   threshold (10) only sees repos inside our top-5,000 list, not the owner's whole account.
+- The lineage test set is **AI-labeled** (by Claude, who also writes the detector) and not human-verified;
+  precision/recall on it must be reported as "against AI-made labels". 33 of 100 rows are `unsure`.
+  25 per group does not match the real mix of datasets (most real datasets have no signal).
+- The labeling sampler only looked at description/sources sections; 4 "no_signal" datasets still have
+  parents (links elsewhere in the card), so group names describe the sampler, not the truth.
+- Name resolution only knows our 5,000 IDs plus what the HF API answers; it needs the network the first
+  time (then the cache), and deleted datasets resolve to nothing, so links to them are dropped.
+- A link's cue is judged on its **line** only; a cue in the previous sentence is missed, and a cue word
+  like "source" can appear on a line that is not about lineage.
+- I (Claude) read the gold cards in 5.1 before writing these rules, so the rules could be unconsciously
+  shaped by them; Step 5.4's numbers should be read with that in mind.
+- Phrase matching only finds datasets **we already know** (3,795 names); it reads only the words right after a
+  cue; lowercase names ("squad") are missed on purpose; "based on the SWE-bench **methodology**" still counts
+  as a parent even though only the method was reused; on name ties the most-downloaded dataset is assumed.
+- The lineage scores come from 100 AI-labeled rows (25 per sampler group, not the real mix), so they are a
+  rough estimate; ideas that would raise them (cue on the previous line, headings, children by name) were
+  NOT applied, because tuning on the test answers would inflate the score — they need new labels first.
+- The graph job runs offline from the name cache: names never looked up by `refresh_names` are dropped, so
+  run `refresh_names` after every new collection. Parents outside our collection have no license info yet.
+- License conflicts use **categories**, not exact licenses: a `cc-by-nd-4.0` child (which allows commercial
+  use) of a non-commercial parent is not flagged; two different share-alike licenses count as compatible;
+  a parent with several licenses is judged by its strictest one (can be too strict, e.g. LoquaciousSet).
+- 402 of 654 strong edges cannot be checked (parent outside our collection or with unknown license).
+  Possible improvement: fetch licenses of outside parents in `refresh_names` (the API call already returns them).
+- Open audit findings until fixed in Q2b–Q2g (see `docs/code_audit.md`): 13 strong edges come from the cue
+  leak (H1); a retried card stops the cleaning job (H2); cards with non-Latin headings lose sections (M3).
+- Near-duplicates compare **README text only**, not the data files: two datasets with different cards but the
+  same data are missed, and a copied card does not prove copied data. 483 cards are too short to compare.
+- "Different author" is not always a different owner: e.g. `PhysInOneP01` … `PhysInOneP13` are separate
+  accounts with the same card. LSH misses a few pairs by design (recall 0.999; the miss was at Jaccard 0.53).
 
 ## 28. Side work: PySpark on Windows for practice
 
@@ -1154,6 +1901,55 @@ on `Path`. These come from community repos (third-party binaries — your choice
 
 ## 29. Session log
 
+### 2026-11-26
+- You asked me to do the labeling; you chose "Claude labels all 100" and to keep running commits yourself.
+- Labeled all 100 rows from the collected cards, checked 82 parent IDs on HF (5 deleted, kept with notes),
+  added the rules decided while labeling to the guide, and marked the set as AI-labeled everywhere.
+- Explained where DuckDB is used (only `make_label_sample.py` so far; the API in Step 7).
+- Step 5.2 done: lineage rules config, name resolver (HF API redirects + cache), structured link extractor,
+  18 tests (121 total). On real data: 2,239 candidate links, 641 with cues.
+
+### 2026-11-27
+- Explained Steps 5.1 and 5.2 in very simple words (answer sheet; detective with two clues; phone book).
+- Step 5.3 done: phrase cues, `phrase_links.py`, phrase signal in the extractor, 17 tests (138 total).
+  Three precision bugs found on real data and fixed; 64 new parents from sentences.
+- Explained Step 5.3 in very simple words.
+- Step 5.4 done: evaluation module (5 rules fixed in advance), 12 tests (150 total), report
+  `docs/lineage_evaluation.md`. Grading fix for renamed datasets. Chosen rule: field + cued links
+  (precision 0.76, recall 0.51); uncued links and phrases kept as weak edges.
+- Explained Step 5.4 in very simple words; fixed a count in the report (LongBench misses 8, not 7).
+- Step 5.5 done: edges module (strong/weak), name-refresh step, Spark lineage graph job, 14 tests;
+  Docker image rebuilt. Real graph: 2,303 edges (654 strong).
+- Helped with a Docker Desktop engine error (500 on `_ping`): restart Docker Desktop / `wsl --shutdown`.
+- Explained Step 5.5 in very simple words.
+- Step 5.6 done: license conflict rules, DuckDB conflict check, 14 tests (172 total).
+  13 conflicts on strong edges; 402 strong edges cannot be checked (unknown parent license).
+
+### 2026-11-28
+- Explained Step 5.6 in very simple words (borrowed LEGO bricks with stickers).
+- You said the main aim of the project is to learn Spark. Decision: Spark is the default for pipeline
+  jobs from 5.7 on (saved in section 9); the Spark topics planned for 5.7, 5.8 and 6 were listed.
+- Step 5.6b done: the license check in Spark (broadcast joins, rules table, `when`, `explain`),
+  5 Spark tests (Docker 190 passed). Same answer as DuckDB: 0 differing rows.
+- Explained Step 5.6b in very simple words (Duck and Sparky doing the same homework).
+- Step 5.7 planned in 3 sub-steps after exploring the cards (we compare README text, not data files).
+- Step 5.7a done: duplicate rules, `card_text.py` (shingles + Jaccard), 15 tests (187 total).
+
+### 2026-12-05
+- Explained Step 5.7a in very simple words (homework copying: word trains and counting matches).
+- Started Docker Desktop (it was not running). Added numpy to the Docker image (Spark ML needs it).
+- Step 5.7b done: Spark near-duplicate job with NGram, HashingTF, MinHashLSH, approxSimilarityJoin and an
+  exact recall check (0.999); 6 Spark tests (Docker 211 passed). Comparing Spark with Python on every card
+  found a Java/Python regex difference (324 cards) — fixed, now 0 differ.
+- Explained Step 5.7b in very simple words (lucky fingerprints and buckets).
+- You asked for an honest rating: 7/10 (foundation ~8.5; no CI, AI-only labels, code not written by you,
+  nothing visible yet). Goal set: 9.5/10 for the work so far → quality sprint Q1–Q7.
+- Q1 done: GitHub Actions CI (lint; tests on Linux + Windows; Spark tests with Java 17), README badge;
+  every job checked locally from a fresh install. Fixed a stale Step 5 status in the workflow table.
+- Explained Q1 in very simple words (a robot checker at the school gate). First CI run on GitHub: green.
+- Q2a done: full code audit → `docs/code_audit.md` (2 high, 4 medium, 6 low; coverage 72%), fix plan
+  in 6 batches. Handbook scripts now write LF line endings (no more CRLF warning).
+
 ### 2026-11-23
 - Questions: cloud use (only free services: GitHub, HF Hub/Spaces/dataset repo, Cloudflare, shields.io)
   and AWS (Free plan is a 6-month credit trial → only an optional time-boxed demo, recorded in section 25).
@@ -1168,6 +1964,8 @@ on `Path`. These come from community repos (third-party binaries — your choice
 - Step 4.7 done: README shows v0.1.0 status, first findings and local run steps. PR #2 merged; first tag
   attempt landed on the old Step 3 commit because the PR was not merged yet → wrong tag deleted, PR merged,
   re-tagged. Verified: `main` = `v0.1.0` = `1ee7d7d`. **Step 4 complete.**
+- Step 5 planned (5.1–5.9). Step 5.1 built: DuckDB added, labeling sample (100 rows, 4 groups × 25) and
+  labeling guide, 8 tests; fixed the old `[Needs More Information]` placeholder (20 cards). Labeling is yours.
 
 ### 2026-11-07
 - Question: can RAG, MCP or similar AI ideas be used? Evaluated 8 scenarios against our real data,

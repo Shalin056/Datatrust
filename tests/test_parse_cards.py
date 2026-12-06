@@ -113,6 +113,8 @@ def test_word_boundaries_prevent_false_matches(keywords):
 def test_placeholder_is_not_real_content():
     assert has_real_content("[More Information Needed]") is False
     assert has_real_content("[More Information Needed].") is False
+    # HF's older template wording (e.g. BeIR/nfcorpus-qrels).
+    assert has_real_content("[Needs More Information] [Needs More Information]") is False
     assert has_real_content("TBD") is False
     assert has_real_content("   ") is False
     assert has_real_content(FILLER) is True
