@@ -15,17 +15,17 @@ _Last updated: 2026-12-05_
 | | |
 |---|---|
 | **Project** | DataTrust — a trust report (0–100 score) for every Hugging Face dataset |
-| **Current step** | Quality sprint before 5.7c (Q1 CI ✅; Q2 next: code audit) — see [Quality sprint](#quality-sprint-before-57c) |
+| **Current step** | Quality sprint before 5.7c (Q1 ✅, Q2a audit ✅; Q2b next: fix H1) — see [Quality sprint](#quality-sprint-before-57c) |
 | **Current branch** | `feature/lineage` (create it first — see Step 5.1), branched from `main` at `e0fa46f` |
 | **Tests** | Windows: 187 passed + 4 Spark files skipped · Docker: 211 passed (incl. 24 Spark tests) · lint clean · CI on GitHub (Q1) |
 | **Data collected** | Top 5,000 HF datasets by downloads + 5,000 README cards (54.5 MB, 2026-10-18) |
 | **Clean data** | `data/clean/datasets.parquet` — 5,000 rows, 34 columns (incl. `likely_not_a_dataset`), 2.3 MB |
 | **Last version tag** | **`v0.1.0`** on `1ee7d7d` — data pipeline (collect + clean). Next: `v0.2.0` after Step 5 |
-| **Next action** | You: 3 commits for Q1, push, check the Actions tab. Then Q2 — full code audit |
+| **Next action** | You: 2 commits for Q2a, push. Then Q2b — fix the strong-edge cue leak (H1) |
 
 ### Waiting on you
-- [ ] Make the 3 commits for Q1, push, and check the first CI run in the Actions tab
-      (see [Step Q1](#step-q1--continuous-integration-github-actions--2026-12-05)).
+- [ ] Make the 2 commits for Q2a and push
+      (see [Step Q2a](#step-q2a--full-code-audit-report--2026-12-05)); read `docs/code_audit.md`.
 - [ ] Optional: create the GitHub Release for `v0.1.0` (Releases → Draft a new release → tag `v0.1.0`).
 - [ ] Decide which optional AI features to include ([section 30](#30-rag-mcp-and-embeddings-in-datatrust)).
 - [ ] Later (after Step 10): decide whether to add an optional AWS or Google Cloud "mirror" ([section 25](#25-steps-still-to-do)).
@@ -318,7 +318,8 @@ without them the honest ceiling is about 8.5.
 | # | Sub-step | Who | Status |
 |---|---|---|---|
 | Q1 | CI on GitHub Actions: lint, tests on Linux + Windows, Spark tests with Java 17; badge | Claude (you commit/push) | ✅ |
-| Q2 | Full code audit of every module so far; each fix gets a test; short audit report | Claude | ⏭️ **Next** |
+| Q2a | Full code audit: report with 12 confirmed findings + coverage (`docs/code_audit.md`) | Claude | ✅ |
+| Q2b–Q2g | Fix the findings in 6 small batches, each with tests | Claude (you commit) | ⏭️ **Next** (Q2b: H1) |
 | Q3 | Human-check kit: blind review of 30 lineage rows + 30 duplicate pairs; agreement and precision | Claude builds, **you review (~1.5 h)** | ⏳ |
 | Q4 | You write code: rewrite one Spark and one plain-Python function, tests as judge; then ≥ 1 function per sub-step | **You (~1.5–2 h)**, Claude reviews | ⏳ |
 | Q5 | Recruiter-ready README + one-page "Start here" at the top of this handbook | Claude | ⏳ |
@@ -583,6 +584,7 @@ datatrust/
 ├── docs/
 │   ├── PROJECT_HANDBOOK.md       🆕✅ This document
 │   ├── lineage_evaluation.md     ✅ Lineage precision/recall results and decision (5.4)
+│   ├── code_audit.md             ✅ Audit of Steps 3–5.7b: 12 confirmed findings, fix plan (Q2a)
 │   └── architecture.md, scoring.md, api.md,
 │       decisions.md, limitations.md                         ⏳ (Step 11)
 │
@@ -651,6 +653,7 @@ datatrust/
 | Badges / SVG | shields.io endpoint badges | Step 8 | ⏳ |
 | CI/CD | GitHub Actions: tests, cron refresh, deploy | Q1 (CI), Steps 9–10 | 🔄 |
 | CI design | Job matrix (Linux + Windows), Java setup, caching, least-privilege permissions, fail-loud import check | Q1 | ✅ |
+| Code auditing | Reading for bugs, proving each with an experiment, measuring coverage, ranking by severity | Q2a | ✅ |
 | Cloud deployment (free tier) | HF Spaces, HF dataset repo, Cloudflare Pages | Step 10 | ⏳ |
 | Technical writing & launch | README, architecture doc, limitations, launch post | Step 11 | ⏳ |
 | Embeddings & vector search (optional) | Text → numbers by meaning; find nearest neighbours | Steps 5, 7 | ⏳ optional |
@@ -1694,6 +1697,38 @@ docs: update project handbook for quality step q1
 ```
 Then push (`git push`) and open the **Actions** tab on GitHub to watch the first run.
 
+### Step Q2a — Full code audit (report) ✅ (2026-12-05)
+
+**Goal:** find hidden bugs in everything built so far, **confirm each one with evidence**, and plan the fixes.
+Full report: [`docs/code_audit.md`](code_audit.md).
+
+**How:** every module read line by line; every suspicion turned into a small experiment on real data or a
+fake input; coverage measured with `coverage.py` (Windows tests + Spark tests in Docker: **72%**).
+
+**Findings (2 high, 4 medium, 6 low + 1 drift risk):**
+- 🔴 **H1** — a phrase's cue leaks onto an uncued link in `merge_candidates()`, so `field_cued_links` calls it
+  strong. **13 of 654 strong edges** are strong only because of this; the graph used a rule that 5.4 never
+  measured (5.4 ran without phrases). One strong license conflict depends on it.
+- 🔴 **H2** — after a card fails and is retried, `cards.jsonl` has two rows for that dataset; the cleaning
+  join copies the dataset and the row-count check stops the job (confirmed by experiment; 0 errors in our
+  data so far, but the scheduled refresh will hit some).
+- 🟠 **M1** — one failed name lookup crashes `refresh_names` and loses every name resolved in that run.
+- 🟠 **M2** — cards saved as `ok` are never re-downloaded, so README texts go stale on a new collection.
+- 🟠 **M3** — non-Latin headings become empty (`normalize_heading` keeps a–z only): 18 of 3,047 cards lose
+  their sections and would look undocumented — unfair to non-English datasets in the score.
+- 🟠 **M4** — 0% coverage for `run_collect.py` and `refresh_names.py`; ~50–60% for the job `main()`s.
+- 🟡 Low: `--limit 0`/negative accepted; non-ID text sent to the API (12 of 904 names); `hf.co` short links
+  missed (4 cards); `read_jsonl` skips broken lines silently; possible duplicate IDs across API pages;
+  file paths pasted into DuckDB SQL (4 files); policy names listed twice.
+
+**Fix plan:** six small batches Q2b–Q2g (see the report), each with tests, explained, and your commits.
+
+**Commits (2):**
+```
+docs: add code audit report
+docs: update project handbook for quality step q2a
+```
+
 ### Progress report / handbook (2026-11-05)
 
 - Commit `docs: add progress report` added `docs/PROGRESS.md`.
@@ -1825,6 +1860,8 @@ and only about 1 in 3 has a clearly usable license."*
   a parent with several licenses is judged by its strictest one (can be too strict, e.g. LoquaciousSet).
 - 402 of 654 strong edges cannot be checked (parent outside our collection or with unknown license).
   Possible improvement: fetch licenses of outside parents in `refresh_names` (the API call already returns them).
+- Open audit findings until fixed in Q2b–Q2g (see `docs/code_audit.md`): 13 strong edges come from the cue
+  leak (H1); a retried card stops the cleaning job (H2); cards with non-Latin headings lose sections (M3).
 - Near-duplicates compare **README text only**, not the data files: two datasets with different cards but the
   same data are missed, and a copied card does not prove copied data. 483 cards are too short to compare.
 - "Different author" is not always a different owner: e.g. `PhysInOneP01` … `PhysInOneP13` are separate
@@ -1909,6 +1946,9 @@ on `Path`. These come from community repos (third-party binaries — your choice
   nothing visible yet). Goal set: 9.5/10 for the work so far → quality sprint Q1–Q7.
 - Q1 done: GitHub Actions CI (lint; tests on Linux + Windows; Spark tests with Java 17), README badge;
   every job checked locally from a fresh install. Fixed a stale Step 5 status in the workflow table.
+- Explained Q1 in very simple words (a robot checker at the school gate). First CI run on GitHub: green.
+- Q2a done: full code audit → `docs/code_audit.md` (2 high, 4 medium, 6 low; coverage 72%), fix plan
+  in 6 batches. Handbook scripts now write LF line endings (no more CRLF warning).
 
 ### 2026-11-23
 - Questions: cloud use (only free services: GitHub, HF Hub/Spaces/dataset repo, Cloudflare, shields.io)
