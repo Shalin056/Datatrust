@@ -22,7 +22,8 @@ from datatrust.lineage.evaluate import (
 
 # Builds one candidate like extract_links() returns.
 def candidate(parent_id, methods, has_cue):
-    return {"parent_id": parent_id, "methods": methods, "evidence": "", "has_cue": has_cue}
+    return {"parent_id": parent_id, "methods": methods, "evidence": "", "has_cue": has_cue,
+            "link_has_cue": "hf_link" in methods and has_cue}
 
 
 FIELD = candidate("a/field", ["source_field"], True)
