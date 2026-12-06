@@ -2,7 +2,8 @@
 edges.py — turns parent candidates into lineage EDGES (child -> parent) and decides how much
 each edge can be trusted:
   strong  the card's source_datasets field, or a link on a line with a "built from" word
-          (rule "field_cued_links", chosen in Step 5.4: precision 0.76 against AI-made labels)
+          (rule "field_cued_links", chosen in Step 5.4: precision 0.76 against AI-made labels).
+          Only the link's OWN cue counts (link_has_cue) — a phrase's cue never does (audit H1).
   weak    everything else (links without a cue word, names found in sentences)
 Strong edges may drive license-conflict warnings; weak edges are only shown as "mentioned".
 
@@ -27,21 +28,24 @@ POLICY_NAMES = [
 
 
 # Decides if one candidate counts as a parent under a policy.
+# "Cued link" means the LINK's own line has a "built from" word (link_has_cue), not that some
+# other mention of the same parent had one — see audit finding H1 in docs/code_audit.md.
 # Inputs: candidate — dict from extract_links(); policy — one of POLICY_NAMES.
 # Returns: True or False.
 def keep_candidate(candidate, policy):
     methods = candidate["methods"]
     from_field = "source_field" in methods
+    cued_link = "hf_link" in methods and candidate["link_has_cue"]
     from_link = "hf_link" in methods
     from_phrase = "phrase" in methods
     if policy == "field_only":
         return from_field
     if policy == "field_cued_links":
-        return from_field or (from_link and candidate["has_cue"])
+        return from_field or cued_link
     if policy == "field_all_links":
         return from_field or from_link
     if policy == "field_cued_links_phrases":
-        return from_field or (from_link and candidate["has_cue"]) or from_phrase
+        return from_field or cued_link or from_phrase
     if policy == "everything":
         return True
     raise ValueError(f"Unknown policy: {policy}")
