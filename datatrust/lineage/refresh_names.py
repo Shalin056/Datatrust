@@ -63,9 +63,10 @@ def resolve_all_names(rows, cards, resolver, rules):
     return processed
 
 
-# Runs the refresh.
+# Runs the refresh. The cache is saved even if something goes wrong half-way (audit M1),
+# so minutes of answers are never thrown away.
 # Inputs: none.
-# Returns: 0.
+# Returns: 0 if every name was looked up, 1 if some lookups failed (run again to retry them).
 def main():
     settings = load_settings()
     table = project_path(settings["paths"]["clean_dir"]) / "datasets.parquet" / "*.parquet"
@@ -78,13 +79,19 @@ def main():
         cache_path=project_path(NAME_CACHE),
     )
     before = len(resolver.cache)
-    processed = resolve_all_names(rows, cards, resolver, load_lineage_rules())
-    resolver.save()
+    try:
+        processed = resolve_all_names(rows, cards, resolver, load_lineage_rules())
+    finally:
+        resolver.save()
 
     found = sum(1 for value in resolver.cache.values() if value)
     print(f"Datasets scanned: {processed}")
     print(f"Names in cache: {len(resolver.cache)} ({len(resolver.cache) - before} new), "
           f"{found} resolve to a dataset, {len(resolver.cache) - found} do not exist")
+    if resolver.failed:
+        print(f"WARNING: {len(resolver.failed)} names could not be looked up (network/API errors), "
+              f"e.g. {resolver.failed[:3]}. They were not cached; run this again to retry them.")
+        return 1
     return 0
 
 
