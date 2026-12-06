@@ -1,0 +1,85 @@
+# ci.yml — "Continuous Integration": GitHub runs our checks on its own computers on every push
+# and every pull request, so a broken change is caught even if it was never tested on a laptop.
+#
+# Three jobs run at the same time:
+#   lint         ruff checks style and common mistakes
+#   tests        all plain-Python tests, on Linux AND Windows (Spark tests skip themselves here)
+#   spark-tests  installs Java 17 + PySpark and runs tests/spark (what Docker does on your laptop)
+#
+# Uses: requirements-dev.txt, requirements-pipeline.txt, pyproject.toml (pytest + ruff settings)
+# Used by: GitHub Actions (the "Actions" tab of the repo); the CI badge in README.md
+
+name: CI
+
+on:
+  push:
+    branches: ["**"]          # every branch, so feature branches are checked before a PR
+  pull_request:
+    branches: [main]          # and every PR into main
+
+# The workflow only needs to READ the code. Least privilege = safer.
+permissions:
+  contents: read
+
+# If you push again while an older run of the same branch is still going, cancel the old one.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip                            # reuse downloaded packages between runs
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+
+  tests:
+    name: Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false                          # let both systems finish, even if one fails
+      matrix:
+        os: [ubuntu-latest, windows-latest]     # you develop on Windows; Docker/deploy is Linux
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      # -rs prints WHY each test was skipped (here: only the Spark files, no PySpark installed).
+      - run: pytest -q -rs
+
+  spark-tests:
+    name: Spark tests (Java 17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SPARK_LOCAL_IP: 127.0.0.1                 # run Spark on this machine only, no network lookup
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin                 # a free, standard build of Java
+          java-version: "17"                    # the version Spark 4 needs (same as Docker)
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-pipeline.txt -r requirements-dev.txt
+      # The Spark tests SKIP themselves when PySpark is missing. This step makes a broken install
+      # fail loudly instead of turning into a green run with every Spark test skipped.
+      - name: Check PySpark and numpy import
+        run: python -c "import pyspark, numpy, pyspark.ml.feature; print('pyspark', pyspark.__version__)"
+      - run: pytest tests/spark -q -rs
