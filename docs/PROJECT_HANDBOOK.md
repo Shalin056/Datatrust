@@ -15,17 +15,17 @@ _Last updated: 2026-12-05_
 | | |
 |---|---|
 | **Project** | DataTrust — a trust report (0–100 score) for every Hugging Face dataset |
-| **Current step** | Quality sprint before 5.7c (Q1, Q2a–Q2d ✅; Q2e next: fix M2 + L1 + L5 in collection) — see [Quality sprint](#quality-sprint-before-57c) |
+| **Current step** | Quality sprint before 5.7c (Q1, Q2a–Q2e ✅; Q2f next: fix M3 + L3, non-Latin headings and short links) — see [Quality sprint](#quality-sprint-before-57c) |
 | **Current branch** | `feature/lineage` (create it first — see Step 5.1), branched from `main` at `e0fa46f` |
-| **Tests** | Windows: 204 passed + 5 Spark files skipped · Docker: 234 passed (incl. 30 Spark tests) · lint clean · CI on GitHub (Q1) |
+| **Tests** | Windows: 221 passed + 5 Spark files skipped · Docker: 253 passed (incl. 32 Spark tests) · lint clean · CI on GitHub (Q1) |
 | **Data collected** | Top 5,000 HF datasets by downloads + 5,000 README cards (54.5 MB, 2026-10-18) |
 | **Clean data** | `data/clean/datasets.parquet` — 5,000 rows, 34 columns (incl. `likely_not_a_dataset`), 2.3 MB |
 | **Last version tag** | **`v0.1.0`** on `1ee7d7d` — data pipeline (collect + clean). Next: `v0.2.0` after Step 5 |
-| **Next action** | You: 3 commits for Q2d, push. Then Q2e — fix M2 (stale cards) + L1 + L5 |
+| **Next action** | You: 3 commits for Q2e, push. Then Q2f — fix M3 (non-Latin headings) + L3 (hf.co links) |
 
 ### Waiting on you
-- [ ] Make the 3 commits for Q2d and push
-      (see [Step Q2d](#step-q2d--fix-m1--l2-name-lookups-that-fail-or-make-no-sense--2026-12-05)).
+- [ ] Make the 3 commits for Q2e and push
+      (see [Step Q2e](#step-q2e--fix-m2--l1--l5-fresher-cards-and-a-safer-collector--2026-12-05)).
 - [ ] Optional: create the GitHub Release for `v0.1.0` (Releases → Draft a new release → tag `v0.1.0`).
 - [ ] Decide which optional AI features to include ([section 30](#30-rag-mcp-and-embeddings-in-datatrust)).
 - [ ] Later (after Step 10): decide whether to add an optional AWS or Google Cloud "mirror" ([section 25](#25-steps-still-to-do)).
@@ -322,7 +322,8 @@ without them the honest ceiling is about 8.5.
 | Q2b | Fix H1: a phrase's cue no longer makes a link strong; re-run 5.5/5.6/5.6b | Claude (you commit) | ✅ |
 | Q2c | Fix H2: keep only the newest card row per dataset (Spark window function) | Claude (you commit) | ✅ |
 | Q2d | Fix M1 + L2: a failed name lookup no longer loses the run; only ID-shaped names are looked up | Claude (you commit) | ✅ |
-| Q2e–Q2g | Fix the other findings in 3 small batches, each with tests | Claude (you commit) | ⏭️ **Next** (Q2e: M2, L1, L5) |
+| Q2e | Fix M2 + L1 + L5: changed cards are downloaded again; `--limit` checked; repeated IDs skipped | Claude (you commit) | ✅ |
+| Q2f–Q2g | Fix the other findings in 2 small batches, each with tests | Claude (you commit) | ⏭️ **Next** (Q2f: M3, L3) |
 | Q3 | Human-check kit: blind review of 30 lineage rows + 30 duplicate pairs; agreement and precision | Claude builds, **you review (~1.5 h)** | ⏳ |
 | Q4 | You write code: rewrite one Spark and one plain-Python function, tests as judge; then ≥ 1 function per sub-step | **You (~1.5–2 h)**, Claude reviews | ⏳ |
 | Q5 | Recruiter-ready README + one-page "Start here" at the top of this handbook | Claude | ⏳ |
@@ -482,7 +483,7 @@ datatrust/
 │   │   ├── __init__.py           ✅
 │   │   ├── hf_client.py          ✅ HF HTTP client: token, retries, rate-limit waits
 │   │   ├── fetch_datasets.py     ✅ Dataset list + metadata
-│   │   ├── fetch_cards.py        ✅ README cards, resumable
+│   │   ├── fetch_cards.py        ✅ README cards, resumable; changed datasets fetched again (Q2e)
 │   │   └── run_collect.py        ✅ The collect command
 │   │
 │   ├── pipelines/                STEP 4 — Spark jobs and cleaning logic
@@ -564,8 +565,9 @@ datatrust/
 │   ├── test_config.py            ✅ 4 tests
 │   ├── test_io_utils.py          🆕✅ 5 tests
 │   ├── test_hf_client.py         ✅ 14 tests
-│   ├── test_fetch_datasets.py    🆕✅ 6 tests
-│   ├── test_fetch_cards.py       🆕✅ 5 tests
+│   ├── test_fetch_datasets.py    🆕✅ 7 tests
+│   ├── test_fetch_cards.py       🆕✅ 14 tests
+│   ├── test_run_collect.py       🆕✅ 5 tests: --limit checks (Q2e)
 │   ├── test_normalize_license.py ✅ 12 tests
 │   ├── test_parse_cards.py       ✅ 16 tests
 │   ├── test_license_from_text.py 🆕✅ 20 tests
@@ -574,13 +576,13 @@ datatrust/
 │   ├── spark/test_clean_metadata_spark.py 🆕✅ 7 tests that run the real Spark job (Docker)
 │   ├── spark/test_build_graph_spark.py 🆕✅ 6 Spark tests for the lineage graph (Docker)
 │   ├── spark/test_license_conflicts_spark.py ✅ 5 Spark tests, incl. same answer as DuckDB (Docker)
-│   ├── spark/test_raw_cards_spark.py 🆕✅ 6 Spark tests: newest card row per dataset (Q2c)
+│   ├── spark/test_raw_cards_spark.py 🆕✅ 8 Spark tests: newest real card row per dataset (Q2c, Q2e)
 │   ├── test_make_label_sample.py 🆕✅ 8 tests
 │   ├── test_name_resolver.py     🆕✅ 18 tests (incl. failed + non-ID lookups, Q2d)
-│   ├── test_refresh_names.py     🆕✅ 2 tests: a failed lookup keeps the other answers (Q2d)
+│   ├── test_refresh_names.py     🆕✅ 3 tests: a failed lookup keeps the other answers (Q2d); newest card
 │   ├── test_extract_links.py     ✅ 12 tests
 │   ├── test_phrase_links.py      🆕✅ 17 tests
-│   ├── test_evaluate.py          🆕✅ 12 tests
+│   ├── test_evaluate.py          🆕✅ 13 tests
 │   ├── test_edges.py             🆕✅ 8 tests
 │   ├── test_license_conflicts.py ✅ 14 tests
 │   ├── test_card_text.py         ✅ 15 tests
@@ -661,6 +663,7 @@ datatrust/
 | CI design | Job matrix (Linux + Windows), Java setup, caching, least-privilege permissions, fail-loud import check | Q1 | ✅ |
 | Code auditing | Reading for bugs, proving each with an experiment, measuring coverage, ranking by severity | Q2a | ✅ |
 | Regression comparison | Keep old outputs, re-run, diff row by row to prove a fix changed only what it should | Q2b | ✅ |
+| Incremental refresh | Re-fetch only what changed (`last_modified` > `fetched_at`); a failed retry never hides a good answer | Q2e | ✅ |
 | Failure isolation | One bad item is skipped, counted and retried later instead of stopping the run; save in `finally` | Q2d | ✅ |
 | Spark window functions | `Window.partitionBy().orderBy()` + `row_number()` = newest row per group; `try_to_timestamp` under ANSI mode | Q2c | ✅ |
 | Cloud deployment (free tier) | HF Spaces, HF dataset repo, Cloudflare Pages | Step 10 | ⏳ |
@@ -817,7 +820,9 @@ git status                         # must say "nothing to commit" (.env ignored)
 - `fetch_cards.py` — `GET https://huggingface.co/datasets/<id>/resolve/main/README.md`; status
   `ok` / `missing` (404) / `no_access` (401/403) / `error`; appends each card immediately; on re-run skips
   finished cards but retries `error`; cuts cards above 200,000 characters.
+  (Since Q2e: a saved card is fetched again when the dataset's `last_modified` is later than its `fetched_at`.)
 - `run_collect.py` — metadata first (stops if it fails), then cards; `--limit`, `--skip-cards`, `--fresh`.
+  (Since Q2e: `--limit` must be a whole number above 0; repeated dataset IDs across pages are skipped.)
 - `config.py`, `logging_setup.py`, `io_utils.py` (read skips a half-written last line after a crash).
 - Tests: `conftest.py` provides `FakeResponse`, `FakeSession`, and `no_sleep` (fakes `time.sleep`), so
   tests never touch the internet and run instantly. Fixture = a real 2-item HF API response.
@@ -869,7 +874,8 @@ Investigation of the missing cards → real, not a bug (see [section 26](#26-dat
 - `spark_session.py` — `local[*]`, 2 GB driver memory, 8 shuffle partitions (default 200 is for clusters),
   UTC, UI and progress bars off, WARN logs.
 - `raw_schemas.py` — hand-written schemas; `card_data` as one JSON text column; `license_from_card` as text.
-  (Since Q2c, the Spark jobs read cards through `raw_cards.py`, which keeps the newest row per dataset.)
+  (Since Q2c, the Spark jobs read cards through `raw_cards.py`, which keeps the newest row per dataset;
+  since Q2e an `error` row never replaces a real answer.)
 - `inspect_raw.py` — row counts, schema, list-valued licenses, card status counts, top licenses
   (`explode_outer`), datasets with no license.
 
@@ -1383,7 +1389,8 @@ choose which rule DataTrust uses. Full report: [`docs/lineage_evaluation.md`](li
 - `normalize_gold()` — **grading fix found during the run**: labeled IDs go through the same resolver, so a
   renamed dataset (`ptx0/photo-concept-bucket` → `bghira/photo-concept-bucket`) is not counted as one wrong
   plus one missed. Applies to every policy equally; it changes grading, not the detector.
-- `tests/test_evaluate.py` — 12 tests (each policy, the maths, case-insensitive IDs, renames, errors, CSV).
+- `tests/test_evaluate.py` — 12 tests (each policy, the maths, case-insensitive IDs, renames, errors, CSV);
+  13 since Q2e (reading cards: newest line, `error` rows skipped).
 
 **Results (all 100 rows; 92 labeled links):**
 
@@ -1874,6 +1881,51 @@ test: cover failed and non-id name lookups
 docs: record fixes m1 and l2
 ```
 
+### Step Q2e — Fix M2 + L1 + L5: fresher cards and a safer collector ✅ (2026-12-05)
+
+**The bugs:**
+- **M2:** a card saved as `ok` counted as done **forever**. A new collection a month later would download fresh
+  metadata but keep the **old README texts** (unless `--fresh` deleted everything).
+- **L1:** `--limit 0` silently meant "use the settings (5000)"; `--limit -5` was sent to the API.
+- **L5:** if the download ranking shifts while we page through it, the same dataset can appear on two pages;
+  the cleaning job would then stop on its duplicate-ID check.
+
+**The fix:**
+- `collector/fetch_cards.py`:
+  - `load_saved_cards()` (was `load_done_ids()`) — dataset → `fetched_at` of its newest non-error row.
+  - `parse_time()` + `is_stale()` — "the dataset changed after we saved its card" (`last_modified` later than
+    `fetched_at`). Times without a zone count as UTC; a missing or unreadable time keeps the saved card.
+  - `fetch_all_cards(..., last_modified=...)` downloads those cards again and counts them as `refreshed`.
+- `collector/run_collect.py` — passes each dataset's `last_modified`; `--limit` goes through
+  `positive_limit()` (uses `parse_positive_int`), so `0`, `-5`, `ten`, `2.5` stop with a clear message.
+- `collector/fetch_datasets.py` — remembers the IDs already seen and skips repeats (logged as a warning).
+
+**A gap this fix would have opened, closed in the same step:** a card downloaded again can **fail**. Then the
+newest line is an `error`, and the Q2c rule ("newest row wins") would have hidden the good card saved
+before. New rule everywhere cards are read: **an `error` row never replaces a real answer** (`ok` / `missing`
+/ `no_access`); it is kept only when a dataset has nothing but errors.
+- `pipelines/raw_cards.py` (Spark): the window now sorts non-error rows first, then newest first.
+- `lineage/refresh_names.py` `read_card_texts()` and `lineage/evaluate.py` `read_cards()`: skip `error` rows.
+  (Correction to the Q2c note: `read_card_texts()` used to keep the last **ok** line, so a card that was later
+  deleted kept its old text. It now uses the newest real answer.)
+
+**Tests (+19):** `test_fetch_cards.py` (+9: `is_stale` on 7 cases, newest non-error saved card, a changed
+dataset gets its card again and an unchanged one does not), `test_fetch_datasets.py` (+1: repeat across
+pages), new `test_run_collect.py` (5: good and bad `--limit`), `test_refresh_names.py` (+1),
+`test_evaluate.py` (+1), `test_raw_cards_spark.py` (+2: a newer error doesn't hide an older answer; only
+errors → error). **Proof:** on the old code, every new test for L1, L5 and the two readers fails.
+Totals: Windows 221 passed + 5 Spark files skipped · Docker 253 passed (incl. 32 Spark tests).
+
+**Real data:** 0 of 5,000 cards are out of date today and no dataset ID repeats, so nothing changes now. The
+three Spark jobs were re-run anyway: datasets, edges and duplicate pairs all **0 rows different**.
+
+**Commits (3):**
+```
+fix: refresh changed cards and guard the collector inputs
+test: cover card refresh, limit checks and repeated ids
+docs: record fixes m2 l1 and l5
+```
+
 ### Progress report / handbook (2026-11-05)
 
 - Commit `docs: add progress report` added `docs/PROGRESS.md`.
@@ -2006,8 +2058,8 @@ and only about 1 in 3 has a clearly usable license."*
   a parent with several licenses is judged by its strictest one (can be too strict, e.g. LoquaciousSet).
 - 397 of 641 strong edges cannot be checked (parent outside our collection or with unknown license).
   Possible improvement: fetch licenses of outside parents in `refresh_names` (the API call already returns them).
-- Open audit findings until fixed in Q2e–Q2g (see `docs/code_audit.md`): cards are never re-downloaded once
-  saved (M2); cards with non-Latin headings lose sections (M3). (H1, H2, M1, L2 fixed.)
+- Open audit findings until fixed in Q2f–Q2g (see `docs/code_audit.md`): cards with non-Latin headings lose
+  sections (M3); important code still lacks tests (M4). (H1, H2, M1, M2, L1, L2, L5 fixed.)
 - Near-duplicates compare **README text only**, not the data files: two datasets with different cards but the
   same data are missed, and a copied card does not prove copied data. 483 cards are too short to compare.
 - "Different author" is not always a different owner: e.g. `PhysInOneP01` … `PhysInOneP13` are separate
@@ -2106,6 +2158,10 @@ on `Path`. These come from community repos (third-party binaries — your choice
 - Q2d done: fixed M1 (failed lookup skipped + counted, cache always saved, exit code 1) and L2 (ID-shape
   check; flags exactly the 12 bad cached names). 14 new tests; the refresh test crashes on the old code.
   Graph output unchanged.
+- Explained Q2d in very simple words (the phone helper: "try later" sticky notes, always save the notebook).
+- Q2e done: fixed M2 (changed cards fetched again), L1 (`--limit` checked), L5 (repeated IDs skipped), and
+  the gap M2 opened (an `error` row never hides a real answer, in Spark and both Python readers). 19 new
+  tests; all Spark outputs unchanged.
 
 ### 2026-11-23
 - Questions: cloud use (only free services: GitHub, HF Hub/Spaces/dataset repo, Cloudflare, shields.io)

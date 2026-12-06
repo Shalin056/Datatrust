@@ -84,7 +84,13 @@ mistake. The other would stop the cleaning job after any network error during ca
 - **Evidence:** experiment: a client that always fails makes `resolve` raise, and `cache saved: False`.
 - **Fix:** catch the error per name (don't cache it, so it's retried next time, and count it) and always save.
 
-### M2 — Cards are never refreshed after the first successful download
+### M2 — Cards are never refreshed after the first successful download — ✅ fixed in Q2e
+
+> **Fixed (Q2e):** `fetch_all_cards()` gets each dataset's `last_modified` and downloads the card again when
+> it is later than the saved card's `fetched_at` (`is_stale()`; unknown times keep the saved card). The new
+> result is a new line. Because that new try can fail, **an `error` row never replaces a real answer** in any
+> reader: `raw_cards.py` (Spark), `refresh_names.read_card_texts()`, `evaluate.read_cards()`. On today's data
+> 0 cards are out of date, so nothing changes now.
 - **Where:** `collector/fetch_cards.py` `load_done_ids()`.
 - **What:** any card saved as `ok` counts as done forever. A new collection a month later downloads fresh
   metadata but keeps the **old README texts**, unless `--fresh` deletes everything.
@@ -111,11 +117,11 @@ mistake. The other would stop the cleaning job after any network error during ca
 
 | # | Where | What (confirmed) | Fix |
 |---|---|---|---|
-| L1 | `run_collect.py` | `--limit 0` is silently replaced by 5000; `--limit -5` is sent to the API | Validate with `parse_positive_int` |
+| L1 ✅ Q2e | `run_collect.py` | `--limit 0` is silently replaced by 5000; `--limit -5` is sent to the API | Validate with `parse_positive_int`. **Fixed:** `--limit 0`, `-5`, `ten` stop with a clear message |
 | L2 ✅ Q2d | `name_resolver.py` | Text that is not a dataset ID is sent to the API (12 of 904 cached names, e.g. `gsm8k (https:/`). Wasted calls; no wrong matches found | Only look up names shaped like an HF ID. **Fixed:** `looks_like_dataset_id()`; it flags exactly those 12 of 904 cached names |
 | L3 | `extract_links.py` | Short `hf.co/datasets/...` links aren't read as lineage links (4 cards) | Accept `hf.co` in the link pattern |
 | L4 | `io_utils.py` | `read_jsonl` skips broken lines **silently**. Right for a half-written last line, but corruption in the middle disappears unnoticed | Count and log skipped lines |
-| L5 | `fetch_datasets.py` | If the API's order shifts between pages, a dataset can appear twice; the clean job would stop on its duplicate check | Skip IDs already seen |
+| L5 ✅ Q2e | `fetch_datasets.py` | If the API's order shifts between pages, a dataset can appear twice; the clean job would stop on its duplicate check | Skip IDs already seen. **Fixed:** repeats are skipped and counted in the log |
 | L6 | DuckDB queries (4 files) | File paths are pasted into SQL text; a folder name with `'` breaks the query | Pass paths as query parameters |
 | — | `evaluate.py` / `edges.py` | Policy names are listed in two places and could drift apart | One list in `edges.py` |
 
