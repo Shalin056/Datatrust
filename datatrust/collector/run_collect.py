@@ -17,11 +17,22 @@ import sys
 from datatrust.collector.fetch_cards import fetch_all_cards
 from datatrust.collector.fetch_datasets import fetch_dataset_list
 from datatrust.collector.hf_client import HFClient, HFClientError
-from datatrust.config import load_settings, project_path
+from datatrust.config import load_settings, parse_positive_int, project_path
 from datatrust.io_utils import write_jsonl
 from datatrust.logging_setup import get_logger
 
 logger = get_logger("run_collect")
+
+
+# Checks the --limit value: a whole number above 0 (audit L1: "0" used to silently mean 5000,
+# and "-5" was sent to the API). argparse shows the message and stops if it is wrong.
+# Inputs: text — what was typed after --limit.
+# Returns: the number.
+def positive_limit(text):
+    try:
+        return parse_positive_int(text, "--limit")
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from None
 
 
 # Reads command-line options like --limit 50.
@@ -29,7 +40,7 @@ logger = get_logger("run_collect")
 # Returns: an object with .limit, .skip_cards and .fresh.
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Collect dataset data from Hugging Face.")
-    parser.add_argument("--limit", type=int, help="How many datasets to collect")
+    parser.add_argument("--limit", type=positive_limit, help="How many datasets to collect (> 0)")
     parser.add_argument("--skip-cards", action="store_true", help="Only fetch metadata, no cards")
     parser.add_argument("--fresh", action="store_true", help="Delete saved cards and start over")
     return parser.parse_args(argv)
@@ -42,7 +53,7 @@ def main(argv=None):
     args = parse_args(argv)
     settings = load_settings()
     collect = settings["collect"]
-    max_datasets = args.limit or collect["max_datasets"]
+    max_datasets = args.limit if args.limit is not None else collect["max_datasets"]
 
     if not settings["hf_token"]:
         logger.warning("No HF_TOKEN found in .env, so rate limits will be lower. Continuing.")
@@ -74,7 +85,9 @@ def main(argv=None):
         cards_path.unlink()
         logger.info("Deleted old cards file (--fresh)")
     dataset_ids = [record["dataset_id"] for record in records]
-    fetch_all_cards(client, dataset_ids, cards_path, collect["max_card_chars"])
+    # last_modified lets fetch_all_cards download again the cards of datasets that changed.
+    last_modified = {record["dataset_id"]: record["last_modified"] for record in records}
+    fetch_all_cards(client, dataset_ids, cards_path, collect["max_card_chars"], last_modified)
     logger.info(f"Cards saved to {cards_path}")
     return 0
 

@@ -17,6 +17,8 @@ LOG_EVERY = 1000
 
 
 # Downloads metadata for the top datasets, in the chosen sort order.
+# If the ranking shifts while we page through it, the same dataset can appear on two pages;
+# the repeat is skipped (audit L5), otherwise the cleaning job would stop on a duplicate ID.
 # Inputs: client — an HFClient; max_datasets — how many to collect;
 #         page_size — items per API page; sort_by — e.g. "downloads".
 # Returns: list of flat dicts, one per dataset (see to_record).
@@ -29,14 +31,22 @@ def fetch_dataset_list(client, max_datasets, page_size=1000, sort_by="downloads"
     }
     collected_at = now_utc_text()
     records = []
+    seen_ids = set()
+    repeats = 0
 
     for item in client.get_paged_json(DATASETS_API_URL, params=params):
+        if item.get("id") in seen_ids:
+            repeats += 1
+            continue
+        seen_ids.add(item.get("id"))
         records.append(to_record(item, collected_at))
         if len(records) % LOG_EVERY == 0:
             logger.info(f"Fetched {len(records)} datasets so far")
         if len(records) >= max_datasets:
             break
 
+    if repeats:
+        logger.warning(f"Skipped {repeats} datasets that appeared twice (the ranking shifted)")
     logger.info(f"Fetched {len(records)} datasets in total")
     return records
 

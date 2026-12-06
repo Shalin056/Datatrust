@@ -36,17 +36,20 @@ def read_datasets(parquet_glob):
     return duckdb.sql(query).fetchall()
 
 
-# Reads README texts for the datasets that have one.
+# Reads README texts, using each dataset's newest real answer (later lines are newer tries;
+# "error" rows are skipped so they never hide a card saved earlier).
 # Inputs: path — data/raw/cards.jsonl.
-# Returns: {dataset_id: card_text}.
+# Returns: {dataset_id: card_text}, only for datasets whose newest answer is "ok".
 def read_card_texts(path):
-    cards = {}
+    newest = {}
     with open(path, encoding="utf-8") as file:
         for line in file:
             row = json.loads(line)
-            if row["status"] == "ok":
-                cards[row["dataset_id"]] = row["card_text"]
-    return cards
+            if row["status"] != "error":
+                newest[row["dataset_id"]] = row
+    return {
+        dataset_id: row["card_text"] for dataset_id, row in newest.items() if row["status"] == "ok"
+    }
 
 
 # Runs the structured extractor on every documented dataset with an ONLINE resolver, which

@@ -178,7 +178,8 @@ def read_cards(path, wanted):
     with open(path, encoding="utf-8") as file:
         for line in file:
             row = json.loads(line)
-            if row["dataset_id"] in wanted:
+            # Later lines are newer tries; an "error" row never hides a card saved earlier.
+            if row["dataset_id"] in wanted and row["status"] != "error":
                 cards[row["dataset_id"]] = row["card_text"]
     return cards
 
