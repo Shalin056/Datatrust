@@ -49,3 +49,19 @@ def test_all_lookups_ok_returns_zero(monkeypatch, tmp_path, no_sleep):
     assert refresh_names.main() == 0
     assert json.loads(cache.read_text(encoding="utf-8")) == {
         "good/parent": "good/parent", "flaky/parent": None}
+
+
+# Later lines are newer tries; an "error" never hides a card saved earlier, and a card that is
+# now missing loses its old text.
+def test_read_card_texts_uses_the_newest_real_answer(tmp_path):
+    path = tmp_path / "cards.jsonl"
+    rows = [
+        {"dataset_id": "a/x", "status": "ok", "card_text": "old"},
+        {"dataset_id": "a/x", "status": "ok", "card_text": "new"},
+        {"dataset_id": "b/y", "status": "ok", "card_text": "kept"},
+        {"dataset_id": "b/y", "status": "error", "card_text": None},
+        {"dataset_id": "c/z", "status": "ok", "card_text": "gone"},
+        {"dataset_id": "c/z", "status": "missing", "card_text": None},
+    ]
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    assert refresh_names.read_card_texts(path) == {"a/x": "new", "b/y": "kept"}

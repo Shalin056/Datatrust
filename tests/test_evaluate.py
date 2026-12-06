@@ -15,6 +15,7 @@ from datatrust.lineage.evaluate import (
     load_gold,
     normalize_gold,
     predicted_parents,
+    read_cards,
     safe_divide,
     score,
 )
@@ -104,3 +105,16 @@ def test_load_gold(tmp_path):
     )
     assert load_gold(path) == {"a/x": {"rajpurkar/squad", "allenai/c4"}, "a/y": set()}
     assert load_gold(path, only_sure=True) == {"a/x": {"rajpurkar/squad", "allenai/c4"}}
+
+
+def test_read_cards_skips_errors_and_keeps_newest(tmp_path):
+    path = tmp_path / "cards.jsonl"
+    path.write_text(
+        '{"dataset_id": "a/x", "status": "ok", "card_text": "old"}\n'
+        '{"dataset_id": "a/x", "status": "ok", "card_text": "new"}\n'
+        '{"dataset_id": "b/y", "status": "ok", "card_text": "kept"}\n'
+        '{"dataset_id": "b/y", "status": "error", "card_text": null}\n'
+        '{"dataset_id": "c/z", "status": "ok", "card_text": "not wanted"}\n',
+        encoding="utf-8",
+    )
+    assert read_cards(path, {"a/x", "b/y"}) == {"a/x": "new", "b/y": "kept"}

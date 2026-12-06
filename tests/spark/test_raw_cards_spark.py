@@ -77,6 +77,19 @@ def test_same_time_prefers_ok(spark):
     assert latest_status(spark, cards) == {"a/x": "ok"}
 
 
+# Since Q2e changed cards are downloaded again, and that try can fail: an error must not
+# hide the real answer saved earlier.
+def test_newer_error_does_not_hide_an_older_answer(spark):
+    cards = [card("a/x", "ok", EARLY), card("a/x", "error", LATE)]
+    assert latest_status(spark, cards) == {"a/x": "ok"}
+
+
+def test_only_errors_keeps_an_error(spark):
+    assert latest_status(spark, [card("a/x", "error", EARLY), card("a/x", "error", LATE)]) == {
+        "a/x": "error"
+    }
+
+
 def test_unreadable_time_goes_last(spark):
     cards = [card("a/x", "error", "not a date"), card("a/x", "ok", EARLY)]
     assert latest_status(spark, cards) == {"a/x": "ok"}
