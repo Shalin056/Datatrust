@@ -4,3 +4,4 @@
 
 -r requirements.txt
 pyspark==4.1.3          # Apache Spark for Python: processes big tables using all CPU cores
+numpy==2.5.5            # needed by Spark ML (pyspark.ml: HashingTF, MinHashLSH — Step 5.7b)
