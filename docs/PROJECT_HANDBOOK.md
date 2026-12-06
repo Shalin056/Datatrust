@@ -15,17 +15,17 @@ _Last updated: 2026-12-05_
 | | |
 |---|---|
 | **Project** | DataTrust — a trust report (0–100 score) for every Hugging Face dataset |
-| **Current step** | Quality sprint before 5.7c (Q1 ✅, Q2a audit ✅; Q2b next: fix H1) — see [Quality sprint](#quality-sprint-before-57c) |
+| **Current step** | Quality sprint before 5.7c (Q1, Q2a, Q2b ✅; Q2c next: fix H2 with a Spark window function) — see [Quality sprint](#quality-sprint-before-57c) |
 | **Current branch** | `feature/lineage` (create it first — see Step 5.1), branched from `main` at `e0fa46f` |
-| **Tests** | Windows: 187 passed + 4 Spark files skipped · Docker: 211 passed (incl. 24 Spark tests) · lint clean · CI on GitHub (Q1) |
+| **Tests** | Windows: 190 passed + 4 Spark files skipped · Docker: 214 passed (incl. 24 Spark tests) · lint clean · CI on GitHub (Q1) |
 | **Data collected** | Top 5,000 HF datasets by downloads + 5,000 README cards (54.5 MB, 2026-10-18) |
 | **Clean data** | `data/clean/datasets.parquet` — 5,000 rows, 34 columns (incl. `likely_not_a_dataset`), 2.3 MB |
 | **Last version tag** | **`v0.1.0`** on `1ee7d7d` — data pipeline (collect + clean). Next: `v0.2.0` after Step 5 |
-| **Next action** | You: 2 commits for Q2a, push. Then Q2b — fix the strong-edge cue leak (H1) |
+| **Next action** | You: 3 commits for Q2b, push. Then Q2c — fix H2 (duplicate card rows) |
 
 ### Waiting on you
-- [ ] Make the 2 commits for Q2a and push
-      (see [Step Q2a](#step-q2a--full-code-audit-report--2026-12-05)); read `docs/code_audit.md`.
+- [ ] Make the 3 commits for Q2b and push
+      (see [Step Q2b](#step-q2b--fix-h1-a-phrases-cue-no-longer-makes-a-link-strong--2026-12-05)).
 - [ ] Optional: create the GitHub Release for `v0.1.0` (Releases → Draft a new release → tag `v0.1.0`).
 - [ ] Decide which optional AI features to include ([section 30](#30-rag-mcp-and-embeddings-in-datatrust)).
 - [ ] Later (after Step 10): decide whether to add an optional AWS or Google Cloud "mirror" ([section 25](#25-steps-still-to-do)).
@@ -319,7 +319,8 @@ without them the honest ceiling is about 8.5.
 |---|---|---|---|
 | Q1 | CI on GitHub Actions: lint, tests on Linux + Windows, Spark tests with Java 17; badge | Claude (you commit/push) | ✅ |
 | Q2a | Full code audit: report with 12 confirmed findings + coverage (`docs/code_audit.md`) | Claude | ✅ |
-| Q2b–Q2g | Fix the findings in 6 small batches, each with tests | Claude (you commit) | ⏭️ **Next** (Q2b: H1) |
+| Q2b | Fix H1: a phrase's cue no longer makes a link strong; re-run 5.5/5.6/5.6b | Claude (you commit) | ✅ |
+| Q2c–Q2g | Fix the other findings in 5 small batches, each with tests | Claude (you commit) | ⏭️ **Next** (Q2c: H2) |
 | Q3 | Human-check kit: blind review of 30 lineage rows + 30 duplicate pairs; agreement and precision | Claude builds, **you review (~1.5 h)** | ⏳ |
 | Q4 | You write code: rewrite one Spark and one plain-Python function, tests as judge; then ≥ 1 function per sub-step | **You (~1.5–2 h)**, Claude reviews | ⏳ |
 | Q5 | Recruiter-ready README + one-page "Start here" at the top of this handbook | Claude | ⏳ |
@@ -654,6 +655,7 @@ datatrust/
 | CI/CD | GitHub Actions: tests, cron refresh, deploy | Q1 (CI), Steps 9–10 | 🔄 |
 | CI design | Job matrix (Linux + Windows), Java setup, caching, least-privilege permissions, fail-loud import check | Q1 | ✅ |
 | Code auditing | Reading for bugs, proving each with an experiment, measuring coverage, ranking by severity | Q2a | ✅ |
+| Regression comparison | Keep old outputs, re-run, diff row by row to prove a fix changed only what it should | Q2b | ✅ |
 | Cloud deployment (free tier) | HF Spaces, HF dataset repo, Cloudflare Pages | Step 10 | ⏳ |
 | Technical writing & launch | README, architecture doc, limitations, launch post | Step 11 | ⏳ |
 | Embeddings & vector search (optional) | Text → numbers by meaning; find nearest neighbours | Steps 5, 7 | ⏳ optional |
@@ -1445,6 +1447,8 @@ the plain-Python runs in 5.2 + 5.3 (2,239 + 64), so Spark and plain Python agree
 point to datasets in our collection and 320 to datasets outside it. Most-used parents (strong):
 `HuggingFaceFW/fineweb` 16, `vLAR/PhysInOne` 14, `bigcode/the-stack-v2` 10, `HuggingFaceFW/fineweb-edu` 7.
 Job time ~80 s.
+> **Corrected in Q2b (audit H1):** 13 of these strong edges were strong only because of a cue leak. Current
+> graph: **641 strong** (356 children), 1,662 weak; 325 strong parents inside, 316 outside the collection.
 
 **Commands:**
 ```
@@ -1503,6 +1507,8 @@ strong edges to parents **outside** our collection, whose license we do not know
 `joelniklaus/MultiLegalPile_Wikipedia_Filtered` (CC BY 4.0) ← `joelniklaus/Multi_Legal_Pile` (CC BY-NC-SA 4.0).
 Probably too strict: `speechbrain/LoquaciousSet` ← `MLCommons/peoples_speech`, whose several licenses are
 reduced to the strictest (share-alike) by the Step 4.2 rule.
+> **Corrected in Q2b (audit H1):** current strong results are **12 conflicts**, 186 ok, 397 parent unknown,
+> 46 child unknown (weak: 62 conflicts). The MultiLegalPile edge above is now weak, so it is no longer a warning.
 
 **Commands:**
 ```
@@ -1543,6 +1549,7 @@ same answer. Results: `data/output/license_conflicts_spark.parquet`.
 
 **Results (real data):** 2,303 edges, identical counts to Step 5.6 (strong: 13 conflict, 193 ok,
 402 parent unknown, 46 child unknown). `Compared with DuckDB: 0 rows only in Spark, 0 only in DuckDB`.
+(After the Q2b fix both versions give 12 / 186 / 397 / 46 — and still agree row by row.)
 
 **Commands:**
 ```
@@ -1729,6 +1736,42 @@ docs: add code audit report
 docs: update project handbook for quality step q2a
 ```
 
+### Step Q2b — Fix H1: a phrase's cue no longer makes a link strong ✅ (2026-12-05)
+
+**The bug (audit H1):** when one parent was found by an **uncued link** and by a **phrase**,
+`merge_candidates()` kept one shared `has_cue` flag, so the phrase's cue made the link look "cued" and
+`field_cued_links` called the edge strong. Step 5.4 measured that rule **without** phrases, so the graph
+(5.5, which runs **with** phrases) used a rule nobody had measured. Even a test encoded the wrong
+assumption: `(["hf_link", "phrase"], True) -> strong  # the link itself had a cue`.
+
+**The fix:**
+- `lineage/extract_links.py` `merge_candidates()` — keeps **two** flags: `has_cue` (any mention had a cue;
+  context for people) and **`link_has_cue`** (a link's own line had a cue).
+- `lineage/edges.py` `keep_candidate()` — "cued link" now means `link_has_cue`, in both policies that use it.
+- Tests: `test_extract_links.py` (+2: the leak case; a cued link keeps its cue after merging),
+  `test_edges.py` (the wrong case replaced by 2 cases: link cue True → strong, False → weak),
+  `test_evaluate.py` (its candidate helper gets the new field).
+
+**Re-run, and what changed** (old outputs kept aside and compared row by row):
+- `evaluate` — **identical** to the 5.4 report (field_cued_links 0.76 / 0.51), as expected.
+- `build_graph` — still 2,303 edges; **exactly the 13 audit edges** moved strong → weak, nothing else changed:
+  **641 strong** (356 children; 325 parents inside our collection, 316 outside), **1,662 weak** (559).
+- `license_conflicts` — strong: **12 conflicts** (was 13: `joelniklaus/MultiLegalPile_Wikipedia_Filtered`
+  dropped out), 186 ok, 397 parent unknown, 46 child unknown; weak: 62 conflicts.
+- `license_conflicts_spark` — same answer as DuckDB (0 rows differ).
+- Tests: Windows 190 passed + 4 skipped; Docker 214 passed.
+
+**Follow-up, kept honest:** most of the 13 moved parents look right (e.g. `fineweb-edu → fineweb`). "Link and
+phrase agree" may well deserve to be strong, but only as a **new policy measured on new labels** (the human
+check in Q3), never chosen after seeing these results.
+
+**Commits (3):**
+```
+fix: keep a link's own cue separate from phrase cues
+test: cover the phrase cue leak in strong edges
+docs: record fix h1 and updated lineage numbers
+```
+
 ### Progress report / handbook (2026-11-05)
 
 - Commit `docs: add progress report` added `docs/PROGRESS.md`.
@@ -1794,10 +1837,11 @@ From the top 5,000 datasets (collected 2026-10-18):
 - **Near-duplicate cards (Step 5.7b, Spark):** 272 pairs with Jaccard ≥ 0.8 after ignoring template text,
   149 of them by different authors — e.g. `idleengine/fineweb` has the same card as `HuggingFaceFW/fineweb`.
   (The 5.7a exploration, without template removal, found 284; 44 groups of exactly identical cards.)
-- **License conflicts (Step 5.6):** 13 conflicts on the 654 strong edges (193 ok, 402 parent unknown,
+- **License conflicts (Step 5.6, after Q2b):** 12 conflicts on the 641 strong edges (186 ok, 397 parent unknown,
   46 child unknown) — e.g. `allenai/tulu-3-sft-mixture` (ODC-By) built from `HuggingFaceH4/no_robots` (CC BY-NC).
-- **Lineage graph (Step 5.5):** 2,303 edges (654 strong in 364 datasets, 1,649 weak); about half of the strong
-  parents (320 of 654) are datasets outside our top-5,000 list. Most-used parent: `HuggingFaceFW/fineweb` (16).
+- **Lineage graph (Step 5.5, after Q2b):** 2,303 edges (641 strong in 356 datasets, 1,662 weak); about half of
+  the strong parents (316 of 641) are datasets outside our top-5,000 list. Most-used parents:
+  `HuggingFaceFW/fineweb` and `vLAR/PhysInOne` (14 each).
 - **Lineage accuracy (Step 5.4, against AI-made labels):** chosen rule `field_cued_links` — precision 0.76,
   recall 0.51 (0.81 / 0.65 on `sure` rows); 8 of 92 labeled parents were deleted from HF (recall ceiling 0.91).
 - **Lineage from sentences (Step 5.3):** 142 phrase candidates in 126 datasets; 64 new parents that no link or
@@ -1858,10 +1902,10 @@ and only about 1 in 3 has a clearly usable license."*
 - License conflicts use **categories**, not exact licenses: a `cc-by-nd-4.0` child (which allows commercial
   use) of a non-commercial parent is not flagged; two different share-alike licenses count as compatible;
   a parent with several licenses is judged by its strictest one (can be too strict, e.g. LoquaciousSet).
-- 402 of 654 strong edges cannot be checked (parent outside our collection or with unknown license).
+- 397 of 641 strong edges cannot be checked (parent outside our collection or with unknown license).
   Possible improvement: fetch licenses of outside parents in `refresh_names` (the API call already returns them).
-- Open audit findings until fixed in Q2b–Q2g (see `docs/code_audit.md`): 13 strong edges come from the cue
-  leak (H1); a retried card stops the cleaning job (H2); cards with non-Latin headings lose sections (M3).
+- Open audit findings until fixed in Q2c–Q2g (see `docs/code_audit.md`): a retried card stops the cleaning
+  job (H2); cards with non-Latin headings lose sections (M3). (H1 fixed in Q2b.)
 - Near-duplicates compare **README text only**, not the data files: two datasets with different cards but the
   same data are missed, and a copied card does not prove copied data. 483 cards are too short to compare.
 - "Different author" is not always a different owner: e.g. `PhysInOneP01` … `PhysInOneP13` are separate
@@ -1949,6 +1993,9 @@ on `Path`. These come from community repos (third-party binaries — your choice
 - Explained Q1 in very simple words (a robot checker at the school gate). First CI run on GitHub: green.
 - Q2a done: full code audit → `docs/code_audit.md` (2 high, 4 medium, 6 low; coverage 72%), fix plan
   in 6 batches. Handbook scripts now write LF line endings (no more CRLF warning).
+- Explained Q2a in very simple words (the house inspector who shows you the drip).
+- Q2b done: fixed H1 (link_has_cue), 3 tests; evaluation unchanged; exactly 13 edges strong → weak;
+  strong license conflicts 13 → 12; DuckDB = Spark. Docker 214 passed.
 
 ### 2026-11-23
 - Questions: cloud use (only free services: GitHub, HF Hub/Spaces/dataset repo, Cloudflare, shields.io)

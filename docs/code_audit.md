@@ -27,7 +27,13 @@ mistake. The other would stop the cleaning job after any network error during ca
 
 ## 🔴 High
 
-### H1 — A phrase's "built from" word leaks onto a link and makes the edge strong
+### H1 — A phrase's "built from" word leaks onto a link and makes the edge strong — ✅ fixed in Q2b
+
+> **Fixed (Q2b):** candidates now carry `link_has_cue` (cue on the link's own line), and the strong rule
+> uses only that. Re-run results: the Step 5.4 evaluation is **unchanged** (0.76 / 0.51); exactly the 13
+> edges below moved from strong to weak and nothing else changed (641 strong, 1,662 weak). Strong license
+> conflicts went from 13 to **12** (MultiLegalPile dropped out). DuckDB and Spark still agree (0 differences).
+
 - **Where:** `lineage/extract_links.py` `merge_candidates()` + `lineage/edges.py` `keep_candidate()`.
 - **What:** when one parent is found both by a link (with no cue word) and by a phrase (which always has
   a cue), the merge sets `has_cue = True` for the whole candidate. The strong rule
