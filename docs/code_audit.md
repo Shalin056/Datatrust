@@ -72,7 +72,12 @@ mistake. The other would stop the cleaning job after any network error during ca
 
 ## 🟠 Medium
 
-### M1 — One failed lookup loses every name `refresh_names` resolved
+### M1 — One failed lookup loses every name `refresh_names` resolved — ✅ fixed in Q2d
+
+> **Fixed (Q2d):** `NameResolver.resolve()` catches `HFClientError` per name: the name is skipped, listed
+> in `resolver.failed`, and **not cached** (the next run asks again). `refresh_names.main()` saves the cache
+> in a `finally` block and returns 1 with a warning when some names failed. Proof: the new
+> `tests/test_refresh_names.py` crashes on the old code with `HFClientError` and passes on the new code.
 - **Where:** `lineage/name_resolver.py` `resolve()` + `lineage/refresh_names.py` `main()`.
 - **What:** if a lookup still fails after 5 retries, `HFClientError` escapes, the program stops, and
   `save()` is never reached. All names resolved in that run (minutes of API calls) are lost.
@@ -107,7 +112,7 @@ mistake. The other would stop the cleaning job after any network error during ca
 | # | Where | What (confirmed) | Fix |
 |---|---|---|---|
 | L1 | `run_collect.py` | `--limit 0` is silently replaced by 5000; `--limit -5` is sent to the API | Validate with `parse_positive_int` |
-| L2 | `name_resolver.py` | Text that is not a dataset ID is sent to the API (12 of 904 cached names, e.g. `gsm8k (https:/`). Wasted calls; no wrong matches found | Only look up names shaped like an HF ID |
+| L2 ✅ Q2d | `name_resolver.py` | Text that is not a dataset ID is sent to the API (12 of 904 cached names, e.g. `gsm8k (https:/`). Wasted calls; no wrong matches found | Only look up names shaped like an HF ID. **Fixed:** `looks_like_dataset_id()`; it flags exactly those 12 of 904 cached names |
 | L3 | `extract_links.py` | Short `hf.co/datasets/...` links aren't read as lineage links (4 cards) | Accept `hf.co` in the link pattern |
 | L4 | `io_utils.py` | `read_jsonl` skips broken lines **silently**. Right for a half-written last line, but corruption in the middle disappears unnoticed | Count and log skipped lines |
 | L5 | `fetch_datasets.py` | If the API's order shifts between pages, a dataset can appear twice; the clean job would stop on its duplicate check | Skip IDs already seen |

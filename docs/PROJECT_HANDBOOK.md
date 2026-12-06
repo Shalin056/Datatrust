@@ -15,17 +15,17 @@ _Last updated: 2026-12-05_
 | | |
 |---|---|
 | **Project** | DataTrust — a trust report (0–100 score) for every Hugging Face dataset |
-| **Current step** | Quality sprint before 5.7c (Q1, Q2a, Q2b, Q2c ✅; Q2d next: fix M1 + L2 in name lookups) — see [Quality sprint](#quality-sprint-before-57c) |
+| **Current step** | Quality sprint before 5.7c (Q1, Q2a–Q2d ✅; Q2e next: fix M2 + L1 + L5 in collection) — see [Quality sprint](#quality-sprint-before-57c) |
 | **Current branch** | `feature/lineage` (create it first — see Step 5.1), branched from `main` at `e0fa46f` |
-| **Tests** | Windows: 190 passed + 5 Spark files skipped · Docker: 220 passed (incl. 30 Spark tests) · lint clean · CI on GitHub (Q1) |
+| **Tests** | Windows: 204 passed + 5 Spark files skipped · Docker: 234 passed (incl. 30 Spark tests) · lint clean · CI on GitHub (Q1) |
 | **Data collected** | Top 5,000 HF datasets by downloads + 5,000 README cards (54.5 MB, 2026-10-18) |
 | **Clean data** | `data/clean/datasets.parquet` — 5,000 rows, 34 columns (incl. `likely_not_a_dataset`), 2.3 MB |
 | **Last version tag** | **`v0.1.0`** on `1ee7d7d` — data pipeline (collect + clean). Next: `v0.2.0` after Step 5 |
-| **Next action** | You: 3 commits for Q2c, push. Then Q2d — fix M1 (lost name lookups) + L2 |
+| **Next action** | You: 3 commits for Q2d, push. Then Q2e — fix M2 (stale cards) + L1 + L5 |
 
 ### Waiting on you
-- [ ] Make the 3 commits for Q2c and push
-      (see [Step Q2c](#step-q2c--fix-h2-keep-only-the-newest-card-row-per-dataset--2026-12-05)).
+- [ ] Make the 3 commits for Q2d and push
+      (see [Step Q2d](#step-q2d--fix-m1--l2-name-lookups-that-fail-or-make-no-sense--2026-12-05)).
 - [ ] Optional: create the GitHub Release for `v0.1.0` (Releases → Draft a new release → tag `v0.1.0`).
 - [ ] Decide which optional AI features to include ([section 30](#30-rag-mcp-and-embeddings-in-datatrust)).
 - [ ] Later (after Step 10): decide whether to add an optional AWS or Google Cloud "mirror" ([section 25](#25-steps-still-to-do)).
@@ -321,7 +321,8 @@ without them the honest ceiling is about 8.5.
 | Q2a | Full code audit: report with 12 confirmed findings + coverage (`docs/code_audit.md`) | Claude | ✅ |
 | Q2b | Fix H1: a phrase's cue no longer makes a link strong; re-run 5.5/5.6/5.6b | Claude (you commit) | ✅ |
 | Q2c | Fix H2: keep only the newest card row per dataset (Spark window function) | Claude (you commit) | ✅ |
-| Q2d–Q2g | Fix the other findings in 4 small batches, each with tests | Claude (you commit) | ⏭️ **Next** (Q2d: M1, L2) |
+| Q2d | Fix M1 + L2: a failed name lookup no longer loses the run; only ID-shaped names are looked up | Claude (you commit) | ✅ |
+| Q2e–Q2g | Fix the other findings in 3 small batches, each with tests | Claude (you commit) | ⏭️ **Next** (Q2e: M2, L1, L5) |
 | Q3 | Human-check kit: blind review of 30 lineage rows + 30 duplicate pairs; agreement and precision | Claude builds, **you review (~1.5 h)** | ⏳ |
 | Q4 | You write code: rewrite one Spark and one plain-Python function, tests as judge; then ≥ 1 function per sub-step | **You (~1.5–2 h)**, Claude reviews | ⏳ |
 | Q5 | Recruiter-ready README + one-page "Start here" at the top of this handbook | Claude | ⏳ |
@@ -575,7 +576,8 @@ datatrust/
 │   ├── spark/test_license_conflicts_spark.py ✅ 5 Spark tests, incl. same answer as DuckDB (Docker)
 │   ├── spark/test_raw_cards_spark.py 🆕✅ 6 Spark tests: newest card row per dataset (Q2c)
 │   ├── test_make_label_sample.py 🆕✅ 8 tests
-│   ├── test_name_resolver.py     🆕✅ 6 tests
+│   ├── test_name_resolver.py     🆕✅ 18 tests (incl. failed + non-ID lookups, Q2d)
+│   ├── test_refresh_names.py     🆕✅ 2 tests: a failed lookup keeps the other answers (Q2d)
 │   ├── test_extract_links.py     ✅ 12 tests
 │   ├── test_phrase_links.py      🆕✅ 17 tests
 │   ├── test_evaluate.py          🆕✅ 12 tests
@@ -659,6 +661,7 @@ datatrust/
 | CI design | Job matrix (Linux + Windows), Java setup, caching, least-privilege permissions, fail-loud import check | Q1 | ✅ |
 | Code auditing | Reading for bugs, proving each with an experiment, measuring coverage, ranking by severity | Q2a | ✅ |
 | Regression comparison | Keep old outputs, re-run, diff row by row to prove a fix changed only what it should | Q2b | ✅ |
+| Failure isolation | One bad item is skipped, counted and retried later instead of stopping the run; save in `finally` | Q2d | ✅ |
 | Spark window functions | `Window.partitionBy().orderBy()` + `row_number()` = newest row per group; `try_to_timestamp` under ANSI mode | Q2c | ✅ |
 | Cloud deployment (free tier) | HF Spaces, HF dataset repo, Cloudflare Pages | Step 10 | ⏳ |
 | Technical writing & launch | README, architecture doc, limitations, launch post | Step 11 | ⏳ |
@@ -1253,6 +1256,8 @@ only *collects*; Step 5.4 measures which candidates to trust against the labels.
   (case-insensitive, no network), (2) a cache, (3) the HF API (`/api/datasets/<name>`, which follows
   redirects; 401/404 → `None`). Answers are saved to `data/raw/name_resolutions.json` (gitignored) so each
   name is asked **once**. A broken cache file is ignored.
+  (Since Q2d: text not shaped like an ID is never sent; a lookup that fails after all retries is skipped,
+  listed in `resolver.failed` and not cached.)
 - `datatrust/lineage/extract_links.py` (plain Python, no network — it receives a `resolve` function):
   - `name_from_source_value()` — `extended|squad` → `squad`; drops non-parents and raw sources; keeps only
     `owner/name` from paths.
@@ -1434,6 +1439,7 @@ docs: update project handbook for step 5.4
   `edge_strength()` → `strong` / `weak`, `to_edge_rows()`.
 - `datatrust/lineage/refresh_names.py` — `read_datasets()` (DuckDB), `read_card_texts()`,
   `resolve_all_names()` (runs the structured extractor with an **online** resolver, which fills the cache).
+  (Since Q2d: the cache is saved in a `finally` block, and `main()` returns 1 if some lookups failed.)
 - `datatrust/lineage/build_graph.py` (Spark):
   - `prepare_extractor()` — on the driver: an **offline** `NameResolver` (`client=None`), the rules, and the
     same phrase name index as 5.3/5.4; Spark copies them to its workers with the UDF.
@@ -1830,6 +1836,44 @@ test: cover retried cards with a spark window function
 docs: record fix h2 and the window function step
 ```
 
+### Step Q2d — Fix M1 + L2: name lookups that fail or make no sense ✅ (2026-12-05)
+
+**The bugs:**
+- **M1:** `refresh_names` asks the HF API about hundreds of names. If **one** lookup still failed after 5
+  retries, `HFClientError` escaped, the program stopped, and `save()` was never reached: every answer from
+  that run (minutes of API calls) was lost.
+- **L2:** text that can never be a dataset ID (`gsm8k (https:/`, `federal court of australia`) was sent to the
+  API anyway: 12 of the 904 cached names. Wasted calls; no wrong matches.
+
+**The fix:**
+- `lineage/name_resolver.py`:
+  - `looks_like_dataset_id()` — `name` or `owner/name`; each part starts with a letter or digit, then
+    letters, digits, `_`, `-`, `.` (`re.ASCII`). Anything else is never sent to the API (and not cached).
+  - `resolve()` catches `HFClientError` for **that one name**: it returns `None`, adds the name to
+    `resolver.failed`, and does **not** cache it, so the next run asks again. (Caching a failure as
+    "does not exist" would hide a real dataset forever.)
+- `lineage/refresh_names.py` `main()` — `save()` now sits in a `finally` block (runs even if something else
+  breaks); prints a warning and **returns 1** when some names failed, so a scheduled run (Step 9) notices.
+
+**Tests:**
+- `tests/test_name_resolver.py` (+12): the ID-shape rule on 10 examples; non-ID text makes no API call and
+  leaves the cache empty; a failed lookup is listed, not cached, and retried successfully.
+- New `tests/test_refresh_names.py` (2): with a fake API that fails on one name, the other answer is still
+  saved and `main()` returns 1; with no failures it returns 0 (a 404 is a real answer and is cached).
+  **Proof:** on the old code the first test crashes with `HFClientError: Gave up after 1 attempts`.
+- Totals: Windows 204 passed + 5 Spark files skipped · Docker 234 passed (incl. 30 Spark tests).
+
+**Real data:** the ID-shape rule flags **exactly the 12** names the audit listed and keeps the other 892.
+`build_graph` re-run: 2,303 edges, **0 rows differ** from before (the graph runs offline, so this fix cannot
+change it; checked anyway).
+
+**Commits (3):**
+```
+fix: keep name lookups going after an api failure
+test: cover failed and non-id name lookups
+docs: record fixes m1 and l2
+```
+
 ### Progress report / handbook (2026-11-05)
 
 - Commit `docs: add progress report` added `docs/PROGRESS.md`.
@@ -1962,8 +2006,8 @@ and only about 1 in 3 has a clearly usable license."*
   a parent with several licenses is judged by its strictest one (can be too strict, e.g. LoquaciousSet).
 - 397 of 641 strong edges cannot be checked (parent outside our collection or with unknown license).
   Possible improvement: fetch licenses of outside parents in `refresh_names` (the API call already returns them).
-- Open audit findings until fixed in Q2d–Q2g (see `docs/code_audit.md`): one failed name lookup loses a
-  whole `refresh_names` run (M1); cards with non-Latin headings lose sections (M3). (H1, H2 fixed.)
+- Open audit findings until fixed in Q2e–Q2g (see `docs/code_audit.md`): cards are never re-downloaded once
+  saved (M2); cards with non-Latin headings lose sections (M3). (H1, H2, M1, L2 fixed.)
 - Near-duplicates compare **README text only**, not the data files: two datasets with different cards but the
   same data are missed, and a copied card does not prove copied data. 483 cards are too short to compare.
 - "Different author" is not always a different owner: e.g. `PhysInOneP01` … `PhysInOneP13` are separate
@@ -2058,6 +2102,10 @@ on `Path`. These come from community repos (third-party binaries — your choice
 - Q2c done: fixed H2 with a Spark window function (`raw_cards.py`), 6 new tests + a retried card in the
   cleaning test (old code fails it, new code passes). A test caught Spark 4's ANSI mode crashing on a bad
   date → `try_to_timestamp`. Real-data outputs unchanged.
+- Explained Q2c in very simple words (the sticker book: keep only each friend's newest sticker).
+- Q2d done: fixed M1 (failed lookup skipped + counted, cache always saved, exit code 1) and L2 (ID-shape
+  check; flags exactly the 12 bad cached names). 14 new tests; the refresh test crashes on the old code.
+  Graph output unchanged.
 
 ### 2026-11-23
 - Questions: cloud use (only free services: GitHub, HF Hub/Spaces/dataset repo, Cloudflare, shields.io)
