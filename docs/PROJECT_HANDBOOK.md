@@ -15,17 +15,17 @@ _Last updated: 2026-12-05_
 | | |
 |---|---|
 | **Project** | DataTrust — a trust report (0–100 score) for every Hugging Face dataset |
-| **Current step** | Step 5 — checks (5.1–5.7b ✅; 5.7c next: original vs copy) |
+| **Current step** | Quality sprint before 5.7c (Q1 CI ✅; Q2 next: code audit) — see [Quality sprint](#quality-sprint-before-57c) |
 | **Current branch** | `feature/lineage` (create it first — see Step 5.1), branched from `main` at `e0fa46f` |
-| **Tests** | Windows: 187 passed + 4 Spark files skipped · Docker: 211 passed (incl. 24 Spark tests) · lint clean |
+| **Tests** | Windows: 187 passed + 4 Spark files skipped · Docker: 211 passed (incl. 24 Spark tests) · lint clean · CI on GitHub (Q1) |
 | **Data collected** | Top 5,000 HF datasets by downloads + 5,000 README cards (54.5 MB, 2026-10-18) |
 | **Clean data** | `data/clean/datasets.parquet` — 5,000 rows, 34 columns (incl. `likely_not_a_dataset`), 2.3 MB |
 | **Last version tag** | **`v0.1.0`** on `1ee7d7d` — data pipeline (collect + clean). Next: `v0.2.0` after Step 5 |
-| **Next action** | You: 5 commits for Step 5.7b. Then Step 5.7c — original vs copy, credited or not |
+| **Next action** | You: 3 commits for Q1, push, check the Actions tab. Then Q2 — full code audit |
 
 ### Waiting on you
-- [ ] Make the 5 commits for Step 5.7b
-      (see [Step 5.7b](#step-57b--near-duplicate-cards-the-spark-minhash-lsh-job--2026-12-05)).
+- [ ] Make the 3 commits for Q1, push, and check the first CI run in the Actions tab
+      (see [Step Q1](#step-q1--continuous-integration-github-actions--2026-12-05)).
 - [ ] Optional: create the GitHub Release for `v0.1.0` (Releases → Draft a new release → tag `v0.1.0`).
 - [ ] Decide which optional AI features to include ([section 30](#30-rag-mcp-and-embeddings-in-datatrust)).
 - [ ] Later (after Step 10): decide whether to add an optional AWS or Google Cloud "mirror" ([section 25](#25-steps-still-to-do)).
@@ -270,11 +270,11 @@ Steps are split into small sub-steps (1–3 files each), each with a code walkth
 | 2 | Git, GitHub, first commit | `main` | — | ✅ |
 | 3 | Collect the data | `feature/collector` | — | ✅ (PR #1) |
 | 4 | Clean and store the data | `feature/cleaning` | **v0.1.0** | ✅ (PR #2, tagged) |
-| 5 | Lineage, license-conflict, duplicate, health checks | `feature/lineage`, `feature/license-checks`, `feature/duplicates`, `feature/health` | **v0.2.0** | 🔄 5.1 built |
+| 5 | Lineage, license-conflict, duplicate, health checks | `feature/lineage`, `feature/license-checks`, `feature/duplicates`, `feature/health` | **v0.2.0** | 🔄 5.1–5.7b built |
 | 6 | Trust score | `feature/trust-score` | **v0.3.0** | ⏳ |
 | 7 | API | `feature/api` | **v0.4.0** | ⏳ |
 | 8 | Website + badge | `feature/website`, `feature/badge` | **v0.5.0** | ⏳ |
-| 9 | Tests + CI/CD | `feature/ci` | **v0.6.0** | ⏳ |
+| 9 | Tests + CI/CD | `feature/ci` | **v0.6.0** | ⏳ (basic CI done early, Q1) |
 | 10 | Deploy online | `feature/deploy` | **v0.9.0** (live beta) | ⏳ |
 | 11 | Documentation + launch | `docs/launch` | **v1.0.0** | ⏳ |
 
@@ -309,6 +309,21 @@ Tests are written **alongside** every step; Step 9 adds automation (CI), coverag
 | 5.8 | Health checks (stale/abandoned, documentation gaps) | ⏳ | — |
 | 5.9 | Push, PR, merge, tag `v0.2.0` | ⏳ | — |
 | (opt.) | AI extras from [section 30](#30-rag-mcp-and-embeddings-in-datatrust): similar datasets, RAG lineage experiment | undecided | — |
+
+### Quality sprint (before 5.7c)
+
+Goal: raise the work done so far (Steps 1–5.7b) to **9.5/10**. Q3 and Q4 need your own time (~3–4 h);
+without them the honest ceiling is about 8.5.
+
+| # | Sub-step | Who | Status |
+|---|---|---|---|
+| Q1 | CI on GitHub Actions: lint, tests on Linux + Windows, Spark tests with Java 17; badge | Claude (you commit/push) | ✅ |
+| Q2 | Full code audit of every module so far; each fix gets a test; short audit report | Claude | ⏭️ **Next** |
+| Q3 | Human-check kit: blind review of 30 lineage rows + 30 duplicate pairs; agreement and precision | Claude builds, **you review (~1.5 h)** | ⏳ |
+| Q4 | You write code: rewrite one Spark and one plain-Python function, tests as judge; then ≥ 1 function per sub-step | **You (~1.5–2 h)**, Claude reviews | ⏳ |
+| Q5 | Recruiter-ready README + one-page "Start here" at the top of this handbook | Claude | ⏳ |
+| Q6 | Merge `feature/lineage` into `main` through a PR once CI is green | You | ⏳ |
+| Q7 | (Optional) Scale run: ~50k datasets' metadata through the Spark cleaning job, timing 5k vs 50k | Claude (you run) | ⏳ |
 
 Labels come **first** on purpose: if the detector were built first, it would be tempting to label in a way
 that agrees with it. The detector is built in 5.2–5.3 without looking at the labels, then measured in 5.4.
@@ -571,8 +586,8 @@ datatrust/
 │   └── architecture.md, scoring.md, api.md,
 │       decisions.md, limitations.md                         ⏳ (Step 11)
 │
-└── .github/                      ⏳ STEP 9–10
-    ├── workflows/ci.yml          ⏳ Lint + tests on every push/PR
+└── .github/                      🔄 CI early (Q1); the rest in STEP 9–10
+    ├── workflows/ci.yml          ✅ Lint + tests (Linux, Windows) + Spark tests on every push/PR (Q1)
     ├── workflows/refresh_data.yml ⏳ Scheduled collect → pipeline → publish
     ├── workflows/deploy_api.yml  ⏳ Push API to HF Spaces on new tag
     └── pull_request_template.md  ⏳ PR checklist
@@ -634,7 +649,8 @@ datatrust/
 | API design | FastAPI, Pydantic, CORS, error responses | Step 7 | ⏳ |
 | Frontend | React, Vite, routing, fetching JSON | Step 8 | ⏳ |
 | Badges / SVG | shields.io endpoint badges | Step 8 | ⏳ |
-| CI/CD | GitHub Actions: tests, cron refresh, deploy | Step 9–10 | ⏳ |
+| CI/CD | GitHub Actions: tests, cron refresh, deploy | Q1 (CI), Steps 9–10 | 🔄 |
+| CI design | Job matrix (Linux + Windows), Java setup, caching, least-privilege permissions, fail-loud import check | Q1 | ✅ |
 | Cloud deployment (free tier) | HF Spaces, HF dataset repo, Cloudflare Pages | Step 10 | ⏳ |
 | Technical writing & launch | README, architecture doc, limitations, launch post | Step 11 | ⏳ |
 | Embeddings & vector search (optional) | Text → numbers by meaning; find nearest neighbours | Steps 5, 7 | ⏳ optional |
@@ -1644,6 +1660,40 @@ test: add spark tests for near-duplicates
 docs: update project handbook for step 5.7b
 ```
 
+### Step Q1 — Continuous integration (GitHub Actions) ✅ (2026-12-05)
+
+**Why a quality sprint:** after Step 5.7b you asked for an honest rating (7/10: strong foundation, but no
+CI, no human check of the AI labels, code not written by you, no recruiter-ready README) and set the goal
+**9.5/10 for the work done so far**. Plan Q1–Q7 is in [Quality sprint](#quality-sprint-before-57c).
+
+**Goal:** every push and every pull request is checked on GitHub's computers, not only on your laptop.
+
+**How it works** (`.github/workflows/ci.yml`) — three jobs that run at the same time:
+- `lint` — `ruff check .` on Python 3.12.
+- `tests` — all plain-Python tests on **ubuntu-latest and windows-latest** (a "matrix"; `fail-fast: false`
+  so both finish). Spark test files skip themselves there (`-rs` prints why).
+- `spark-tests` — `actions/setup-java` (Temurin **Java 17**) + `requirements-pipeline.txt`, then
+  `pytest tests/spark`. A step first **imports pyspark, numpy and pyspark.ml**: without it, a broken
+  install would make every Spark test *skip* and the run would still look green.
+- Triggers: push to any branch, pull request into `main`. `permissions: contents: read` (least privilege).
+  `concurrency` cancels an older run of the same branch. pip downloads are cached between runs.
+  Action versions: `checkout@v7`, `setup-python@v7`, `setup-java@v6` (latest releases on 2026-12-05).
+- `README.md` — CI badge at the top (it shows the status of `main`, so it stays grey until the PR in Q6).
+
+**Checked locally before pushing** (each job from a **fresh** install, so a missing requirement would show):
+fresh Windows venv: ruff clean, 187 passed + 4 Spark files skipped · plain `python:3.12-slim` Linux
+container: 187 passed + 4 skipped · Spark image: import check OK (pyspark 4.1.3), 24 Spark tests passed.
+
+**Also fixed while here:** the workflow table said Step 5 was "🔄 5.1 built" (stale since 5.2).
+
+**Commits (3):**
+```
+ci: add github actions workflow for lint and tests
+docs: add ci badge to readme
+docs: update project handbook for quality step q1
+```
+Then push (`git push`) and open the **Actions** tab on GitHub to watch the first run.
+
 ### Progress report / handbook (2026-11-05)
 
 - Commit `docs: add progress report` added `docs/PROGRESS.md`.
@@ -1667,7 +1717,7 @@ git status        # must say "nothing to commit, working tree clean"
 | 6 | Trust score + "why this score" | `scoring/`, `score_weights.yaml` |
 | 7 | FastAPI API + legal notice | `api/` |
 | 8 | React website + badge | `web/`, `export/` |
-| 9 | CI, coverage, scheduled refresh | `.github/workflows/` |
+| 9 | Coverage, scheduled refresh (basic CI already done in Q1) | `.github/workflows/` |
 | 10 | Deploy (HF Spaces, HF dataset repo, Cloudflare Pages) | deploy workflow |
 | 11 | README, docs, launch | `README.md`, `docs/` |
 
@@ -1854,6 +1904,11 @@ on `Path`. These come from community repos (third-party binaries — your choice
 - Step 5.7b done: Spark near-duplicate job with NGram, HashingTF, MinHashLSH, approxSimilarityJoin and an
   exact recall check (0.999); 6 Spark tests (Docker 211 passed). Comparing Spark with Python on every card
   found a Java/Python regex difference (324 cards) — fixed, now 0 differ.
+- Explained Step 5.7b in very simple words (lucky fingerprints and buckets).
+- You asked for an honest rating: 7/10 (foundation ~8.5; no CI, AI-only labels, code not written by you,
+  nothing visible yet). Goal set: 9.5/10 for the work so far → quality sprint Q1–Q7.
+- Q1 done: GitHub Actions CI (lint; tests on Linux + Windows; Spark tests with Java 17), README badge;
+  every job checked locally from a fresh install. Fixed a stale Step 5 status in the workflow table.
 
 ### 2026-11-23
 - Questions: cloud use (only free services: GitHub, HF Hub/Spaces/dataset repo, Cloudflare, shields.io)
