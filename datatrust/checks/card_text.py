@@ -35,11 +35,13 @@ CLEAN_PATTERNS = [
     ("html_tag", r"<[^>]+>"),
 ]
 
-# A "word" = letters or digits in ANY language (so Chinese or Arabic cards still have words).
+# A "word" = letters or numbers in ANY language (so Chinese or Arabic cards still have words).
 # "_" splits words: "load_dataset" -> "load", "dataset".
-# Python and Java spell "Unicode-aware" differently, so there are two versions of one pattern.
+# Python's [^\W_] means "any Unicode letter (L) or number (N)". Java's (?U)\w means something a bit
+# different (it also counts emoji modifiers like the invisible U+FE0F in ⚠️, and not "²"), which made
+# 324 real cards differ in Step 5.7b. So Java gets the categories spelled out: [\p{L}\p{N}].
 WORD_PATTERN_PYTHON = r"[^\W_]+"
-WORD_PATTERN_JAVA = r"(?U)[^\W_]+"
+WORD_PATTERN_JAVA = r"[\p{L}\p{N}]+"
 
 
 # Reads configs/duplicate_rules.yaml and checks the numbers make sense.
