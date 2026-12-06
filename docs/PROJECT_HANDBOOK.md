@@ -6,7 +6,7 @@ how we work, every step we have done (with the exact commands), what we found, a
 **This document is updated at the end of every work session.** Newest session is at the top of the
 [Session log](#29-session-log).
 
-_Last updated: 2026-11-28_
+_Last updated: 2026-12-05_
 
 ---
 
@@ -15,17 +15,17 @@ _Last updated: 2026-11-28_
 | | |
 |---|---|
 | **Project** | DataTrust — a trust report (0–100 score) for every Hugging Face dataset |
-| **Current step** | Step 5 — checks (5.1–5.7a ✅; 5.7b next: Spark MinHash LSH job) |
+| **Current step** | Step 5 — checks (5.1–5.7b ✅; 5.7c next: original vs copy) |
 | **Current branch** | `feature/lineage` (create it first — see Step 5.1), branched from `main` at `e0fa46f` |
-| **Tests** | Windows: 187 passed + 3 Spark files skipped · Docker: 190 passed before 5.7a (incl. 18 Spark tests) · lint clean |
+| **Tests** | Windows: 187 passed + 4 Spark files skipped · Docker: 211 passed (incl. 24 Spark tests) · lint clean |
 | **Data collected** | Top 5,000 HF datasets by downloads + 5,000 README cards (54.5 MB, 2026-10-18) |
 | **Clean data** | `data/clean/datasets.parquet` — 5,000 rows, 34 columns (incl. `likely_not_a_dataset`), 2.3 MB |
 | **Last version tag** | **`v0.1.0`** on `1ee7d7d` — data pipeline (collect + clean). Next: `v0.2.0` after Step 5 |
-| **Next action** | You: 4 commits for Step 5.7a. Then Step 5.7b — the Spark MinHash LSH job |
+| **Next action** | You: 5 commits for Step 5.7b. Then Step 5.7c — original vs copy, credited or not |
 
 ### Waiting on you
-- [ ] Make the 4 commits for Step 5.7a
-      (see [Step 5.7a](#step-57a--card-text--shingles--jaccard-plain-python--2026-11-28)).
+- [ ] Make the 5 commits for Step 5.7b
+      (see [Step 5.7b](#step-57b--near-duplicate-cards-the-spark-minhash-lsh-job--2026-12-05)).
 - [ ] Optional: create the GitHub Release for `v0.1.0` (Releases → Draft a new release → tag `v0.1.0`).
 - [ ] Decide which optional AI features to include ([section 30](#30-rag-mcp-and-embeddings-in-datatrust)).
 - [ ] Later (after Step 10): decide whether to add an optional AWS or Google Cloud "mirror" ([section 25](#25-steps-still-to-do)).
@@ -304,8 +304,8 @@ Tests are written **alongside** every step; Step 9 adds automation (CI), coverag
 | 5.6 | License conflicts along the graph | ✅ | 4 |
 | 5.6b | Same check in Spark (broadcast joins, rules as data), compared with DuckDB | ✅ | 3 |
 | 5.7a | Near-duplicates: card text → shingles + Jaccard (plain Python reference) | ✅ | 4 |
-| 5.7b | Near-duplicates: Spark job (boilerplate, `MinHashLSH`, `approxSimilarityJoin`) | ⏭️ **Next** | — |
-| 5.7c | Near-duplicates: original vs copy, credited or not | ⏳ | — |
+| 5.7b | Near-duplicates: Spark job (boilerplate, `MinHashLSH`, `approxSimilarityJoin`) | ✅ | 5 |
+| 5.7c | Near-duplicates: original vs copy, credited or not | ⏭️ **Next** | — |
 | 5.8 | Health checks (stale/abandoned, documentation gaps) | ⏳ | — |
 | 5.9 | Push, PR, merge, tag `v0.2.0` | ⏳ | — |
 | (opt.) | AI extras from [section 30](#30-rag-mcp-and-embeddings-in-datatrust): similar datasets, RAG lineage experiment | undecided | — |
@@ -440,7 +440,7 @@ datatrust/
 ├── .env.example                  ✅ Settings template (HF_TOKEN=, MAX_DATASETS=), no real values
 ├── requirements.txt              ✅ Libraries needed to run
 ├── requirements-dev.txt          ✅ + pytest, ruff
-├── requirements-pipeline.txt     🆕✅ + pyspark (Docker only)
+├── requirements-pipeline.txt     ✅ + pyspark, numpy for Spark ML (Docker only)
 ├── pyproject.toml                ✅ Project info + pytest/ruff settings
 ├── docker-compose.yml            ✅ The "pipeline" service (API service added in Step 7)
 │
@@ -494,7 +494,7 @@ datatrust/
 │   │   ├── license_conflicts.py  ✅ Check every edge's licenses; DuckDB job (5.6)
 │   │   ├── license_conflicts_spark.py ✅ Same check in Spark, compared with DuckDB (5.6b)
 │   │   ├── card_text.py          ✅ Card → shingles, Jaccard; reference for the Spark job (5.7a)
-│   │   ├── duplicates.py         ⏳ Spark MinHash LSH near-duplicates (5.7b)
+│   │   ├── duplicates.py         ✅ Spark job: NGram, HashingTF, MinHashLSH, recall check (5.7b)
 │   │   └── health.py             ⏳ Last update, missing sections, abandoned
 │   │
 │   ├── scoring/                  STEP 6
@@ -528,7 +528,7 @@ datatrust/
 ├── data/                         Data (big files NOT in Git)
 │   ├── raw/                      ✅ datasets.jsonl + cards.jsonl (gitignored, 54.5 MB)
 │   ├── clean/                    ✅ datasets.parquet (5,000 rows, 34 columns, 2.3 MB, gitignored)
-│   ├── output/                   ✅ lineage_edges.parquet (5.5), license_conflicts[_spark].parquet (5.6/5.6b); scores later (gitignored)
+│   ├── output/                   ✅ lineage_edges (5.5), license_conflicts[_spark] (5.6/5.6b), card_duplicates (5.7b) .parquet; scores later (gitignored)
 │   ├── samples/                  ✅ folder (small committed samples later)
 │   └── labels/                   ✅ LABELING_GUIDE.md + lineage_gold.csv (100 rows, labels to fill) — committed
 │
@@ -562,8 +562,8 @@ datatrust/
 │   ├── test_edges.py             🆕✅ 8 tests
 │   ├── test_license_conflicts.py ✅ 14 tests
 │   ├── test_card_text.py         ✅ 15 tests
-│   └── test_duplicates.py,
-│       test_health.py, test_trust_score.py, test_api.py      ⏳
+│   ├── spark/test_duplicates_spark.py ✅ 6 Spark tests, incl. Spark = Python words (Docker)
+│   └── test_health.py, test_trust_score.py, test_api.py      ⏳
 │
 ├── docs/
 │   ├── PROJECT_HANDBOOK.md       🆕✅ This document
@@ -619,7 +619,10 @@ datatrust/
 | Testing Spark code | Session fixture, tiny hand-made input files, `collect()`, skipping where Spark is missing | Step 4.6 | ✅ |
 | Heuristic design from data | Comparing candidate rules/thresholds on real data before choosing | Step 4.6 | ✅ |
 | Graph building | Lineage nodes/edges, walking a graph | Step 5 | ⏳ |
-| Similarity search | MinHash LSH for near-duplicates at scale | Step 5.7b | ⏳ |
+| Similarity search | MinHash LSH for near-duplicates at scale (`HashingTF`, `MinHashLSH`, `approxSimilarityJoin`) | Step 5.7b | ✅ |
+| Spark ML feature transformers | `NGram`, `HashingTF` (and why hash collisions are rare at 2²⁴ slots) | Step 5.7b | ✅ |
+| Measuring an approximate method | Exact answer via an inverted index (self-join), recall = found ÷ exact | Step 5.7b | ✅ |
+| Regex differences between engines | Java vs Python `\w`; found by comparing outputs on all real data | Step 5.7b | ✅ |
 | Evaluation metrics | Precision, recall, F1, false alarms on a labeled set; comparing rules fixed in advance | Step 5.4 | ✅ |
 | Error analysis | Grouping every wrong and missed answer by cause before deciding | Step 5.4 | ✅ |
 | Scoring design | Explainable weighted scores | Step 6 | ⏳ |
@@ -653,6 +656,7 @@ datatrust/
 | Candidate | A possible answer (here: a possible parent) kept with its evidence until we decide. |
 | Cue | A word near a link ("based on", "subset") that hints the link means "built from". |
 | Broadcast join (Spark) | A join where the small table is copied to every worker, so the big table is not shuffled. |
+| `approxSimilarityJoin` (Spark ML) | Joins two tables, comparing only rows that share a MinHash bucket; returns pairs under a distance. |
 | `cache()` (Spark) | Keep a computed table in memory so later steps reuse it instead of recomputing it. |
 | `coalesce(1)` (Spark) | Merge all partitions into one before writing, so the output is a single file. (Not the same as `F.coalesce`, which picks the first non-empty value.) |
 | Commit | A saved snapshot of your files with a message. |
@@ -684,13 +688,18 @@ datatrust/
 | Fixture (pytest) | Shared setup that tests can ask for by name. |
 | Front matter | The YAML block between the first two `---` lines of a card. |
 | HDFS / Hadoop | A system for spreading files across many computers (not needed here). |
+| Hash collision | Two different inputs getting the same hash number. |
+| `HashingTF` (Spark ML) | Turns a list of words/shingles into a vector by hashing each one to a slot number. |
+| Inverted index | A table from each item (here a shingle) to the records containing it; used to find exact pairs. |
 | Jaccard similarity | Shared items ÷ all items of two sets: 0 = nothing shared, 1 = the same. |
 | JSONL | A file with one JSON object per line. |
 | Left join | Combine two tables by a shared key, keeping every row of the left table even if the right has no match. |
 | Lineage | Which dataset was built from which — the family tree. |
+| `left_anti` join | Keep the rows of the left table that have NO match on the right. |
 | Linter | A tool that checks code for mistakes and messy style. |
 | Local mode (`local[*]`) | Spark running on one computer using all its cores. |
-| MinHash LSH | A trick to find "probably similar" items without comparing every pair. |
+| MinHash LSH | A trick to find "probably similar" items without comparing every pair: each item gets a few short fingerprints, and only items sharing one are compared. |
+| `NGram` (Spark ML) | Turns a list of words into runs of N words in a row (our shingles). |
 | Mount (volume) | Making a laptop folder appear inside a container. |
 | Parquet | A compressed, typed file format for tables. |
 | Partition | A chunk of data Spark works on in parallel. |
@@ -1556,7 +1565,7 @@ template text such as "table of contents dataset description".
   - `CLEAN_PATTERNS` — front matter at the top, HTML comments, URLs, HTML tags; written to mean the same in
     Python and Java, because the Spark job (5.7b) will reuse them.
   - `WORD_PATTERN_PYTHON` / `WORD_PATTERN_JAVA` — "letters or digits in any language"; the two engines spell
-    Unicode mode differently (`[^\W_]+` vs `(?U)[^\W_]+`).
+    Unicode mode differently (`[^\W_]+` vs, after the 5.7b fix, `[\p{L}\p{N}]+`).
   - `load_duplicate_rules()` (checks the numbers), `clean_for_compare()`, `words_of()`, `shingles()` (unique,
     sorted), `jaccard()` (two empty cards = 0.0, not duplicates), `card_shingles()` (the whole chain).
 - `tests/test_card_text.py` — 15 tests (front matter, comments/links/tags, any language, shingles, 4 Jaccard
@@ -1573,6 +1582,66 @@ feat: add near-duplicate rules
 feat: add card shingles and jaccard similarity
 test: add card text tests
 docs: update project handbook for step 5.7a
+```
+
+### Step 5.7b — Near-duplicate cards: the Spark MinHash LSH job ✅ (2026-12-05)
+
+**Goal:** find pairs of datasets whose README cards are almost the same text, **without comparing
+every pair** (3.3 million pairs for our 2,564 comparable cards; 5 billion for 100,000). Output:
+`data/output/card_duplicates.parquet`.
+
+**How the code works** (`datatrust/checks/duplicates.py`) — no Python UDF anywhere:
+- `read_cards()` — cards fetched OK, joined with the clean table for the author.
+- `add_words()` — `regexp_replace` with the same `CLEAN_PATTERNS` as 5.7a, `lower`, then
+  `regexp_extract_all` with `WORD_PATTERN_JAVA`.
+- `add_shingles()` — Spark ML's **`NGram`** (n = 5), then `array_distinct` + `array_sort`.
+- `remove_boilerplate()` — `explode` (one row per card + shingle) → `groupBy` + `count` → shingles in more
+  than 2% of cards (286 of them, e.g. "from datasets import load dataset" in 485 cards) → a broadcast
+  **`left_anti` join** keeps every other shingle → `collect_list` puts each card back together. Cards with
+  fewer than 20 shingles (before or after) are dropped.
+- `find_pairs()` — **`HashingTF`** (shingles → a 0/1 vector with 2²⁴ slots, so hash collisions are rare) →
+  **`MinHashLSH`** (10 hash tables, seed 42) → **`approxSimilarityJoin`** of the table with itself (only cards
+  sharing a bucket are compared; threshold = distance 0.5 + a 0.05 margin) → keep each pair once (a < b).
+- `add_exact_jaccard()` — the real Jaccard on the shingle arrays (`array_intersect` / `array_union`), keeps
+  pairs ≥ 0.5, adds `same_author` and `is_near_duplicate` (≥ 0.8).
+- `exact_pairs()` — the exact answer another way, for `--check-recall`: an **inverted index** (self-join of the
+  exploded shingles on the shingle), `groupBy` pair → shared count → Jaccard = shared ÷ (|A| + |B| − shared).
+- `measure_recall()` — `left_anti` join: exact pairs that LSH missed. `check_pairs()` — a < b, no repeats,
+  Jaccard in range.
+- `tests/spark/test_duplicates_spark.py` — 6 Spark tests: Spark words and shingles = Python's on tricky cards
+  (front matter, `---` in the middle, comments/links/tags, other languages, emoji/superscripts); template
+  shingles removed; LSH finds a copied card with the same Jaccard as Python; exact pairs agree, recall 1.0;
+  `check_pairs` catches self-pairs.
+- `requirements-pipeline.txt` — **`numpy==2.5.5`** added (Spark ML needs it); Docker image rebuilt.
+
+**Bug found by comparing the engines:** on all 3,047 real cards, Spark's shingles differed from Python's on
+**324 cards**. Java's `(?U)\w` counts the invisible emoji modifier U+FE0F (in ⚠️) and circled letters (Ⓡ) as
+word characters, and does not count superscripts (the ² in km²); Python does the opposite. Fix in
+`card_text.py`: `WORD_PATTERN_JAVA = [\p{L}\p{N}]+` ("any letter or number", exactly Python's meaning).
+After the fix: **0 cards differ**.
+
+**Results (real data, ~1.5 min incl. the recall check):** 2,564 cards compared, 286 template shingles ignored,
+**687 pairs** with Jaccard ≥ 0.5: **272 near-duplicates** (≥ 0.8) — 149 by different authors, 123 by the same
+author — and 415 "similar" pairs. **Recall vs the exact answer: 687 of 688 = 0.999** (missed:
+`nvidia/Nemotron-ClimbLab` / `nvidia/Nemotron-ClimbMix`, Jaccard 0.53). Different-author copies at 1.0 include
+`HuggingFaceFW/fineweb` / `idleengine/fineweb`, `ILSVRC/imagenet-1k` / `benjamin-paine/imagenet-1k`,
+`Salesforce/GiftEvalPretrain` / `CollectionStudio/GiftEvalPretrain`.
+
+**Commands:**
+```
+docker compose build pipeline                                              # numpy added
+docker compose run --rm pipeline python -m datatrust.checks.duplicates --check-recall
+docker compose run --rm pipeline pytest                                    # 211 passed (incl. 24 Spark tests)
+pytest                                                                     # Windows: 187 passed, 4 skipped
+```
+
+**Commits (5):**
+```
+build: add numpy for spark ml
+fix: match spark word pattern to python
+feat: find near-duplicate cards with minhash lsh
+test: add spark tests for near-duplicates
+docs: update project handbook for step 5.7b
 ```
 
 ### Progress report / handbook (2026-11-05)
@@ -1594,7 +1663,7 @@ git status        # must say "nothing to commit, working tree clean"
 
 | Step | Goal | Main files |
 |---|---|---|
-| **5.7b–5.9** | MinHash LSH near-duplicates (Spark job, then original vs copy), health checks, merge + tag `v0.2.0` (see [Step 5 sub-steps](#step-5-sub-steps)) | `lineage/`, `checks/` |
+| **5.7c–5.9** | Near-duplicates: original vs copy, health checks, merge + tag `v0.2.0` (see [Step 5 sub-steps](#step-5-sub-steps)) | `lineage/`, `checks/` |
 | 6 | Trust score + "why this score" | `scoring/`, `score_weights.yaml` |
 | 7 | FastAPI API + legal notice | `api/` |
 | 8 | React website + badge | `web/`, `export/` |
@@ -1637,8 +1706,9 @@ From the top 5,000 datasets (collected 2026-10-18):
   **1,501 (30%)** had not been updated for over a year; the oldest update was 1,930 days earlier.
 - **Access:** 148 datasets are gated (121 automatic approval, 27 manual approval).
 - **Lineage field:** 268 datasets fill `source_datasets`, often with just `["original"]` (meaning not derived).
-- **Near-duplicate cards (Step 5.7a exploration):** 44 groups of identical cards (91 cards); 284 pairs with
-  Jaccard ≥ 0.8, 150 of them by different authors — e.g. `lighteval/mmlu` is a copy of `cais/mmlu`'s card.
+- **Near-duplicate cards (Step 5.7b, Spark):** 272 pairs with Jaccard ≥ 0.8 after ignoring template text,
+  149 of them by different authors — e.g. `idleengine/fineweb` has the same card as `HuggingFaceFW/fineweb`.
+  (The 5.7a exploration, without template removal, found 284; 44 groups of exactly identical cards.)
 - **License conflicts (Step 5.6):** 13 conflicts on the 654 strong edges (193 ok, 402 parent unknown,
   46 child unknown) — e.g. `allenai/tulu-3-sft-mixture` (ODC-By) built from `HuggingFaceH4/no_robots` (CC BY-NC).
 - **Lineage graph (Step 5.5):** 2,303 edges (654 strong in 364 datasets, 1,649 weak); about half of the strong
@@ -1707,6 +1777,8 @@ and only about 1 in 3 has a clearly usable license."*
   Possible improvement: fetch licenses of outside parents in `refresh_names` (the API call already returns them).
 - Near-duplicates compare **README text only**, not the data files: two datasets with different cards but the
   same data are missed, and a copied card does not prove copied data. 483 cards are too short to compare.
+- "Different author" is not always a different owner: e.g. `PhysInOneP01` … `PhysInOneP13` are separate
+  accounts with the same card. LSH misses a few pairs by design (recall 0.999; the miss was at Jaccard 0.53).
 
 ## 28. Side work: PySpark on Windows for practice
 
@@ -1775,6 +1847,13 @@ on `Path`. These come from community repos (third-party binaries — your choice
 - Explained Step 5.6b in very simple words (Duck and Sparky doing the same homework).
 - Step 5.7 planned in 3 sub-steps after exploring the cards (we compare README text, not data files).
 - Step 5.7a done: duplicate rules, `card_text.py` (shingles + Jaccard), 15 tests (187 total).
+
+### 2026-12-05
+- Explained Step 5.7a in very simple words (homework copying: word trains and counting matches).
+- Started Docker Desktop (it was not running). Added numpy to the Docker image (Spark ML needs it).
+- Step 5.7b done: Spark near-duplicate job with NGram, HashingTF, MinHashLSH, approxSimilarityJoin and an
+  exact recall check (0.999); 6 Spark tests (Docker 211 passed). Comparing Spark with Python on every card
+  found a Java/Python regex difference (324 cards) — fixed, now 0 differ.
 
 ### 2026-11-23
 - Questions: cloud use (only free services: GitHub, HF Hub/Spaces/dataset repo, Cloudflare, shields.io)
