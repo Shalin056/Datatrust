@@ -51,7 +51,15 @@ mistake. The other would stop the cleaning job after any network error during ca
   Then re-run 5.5, 5.6 and 5.6b and update the numbers. "Link + phrase agree" can become its own
   policy later, **measured on new labels** (Q3), never chosen after seeing results.
 
-### H2 — Resuming card collection after an error makes the cleaning job stop
+### H2 — Resuming card collection after an error makes the cleaning job stop — ✅ fixed in Q2c
+
+> **Fixed (Q2c):** new `pipelines/raw_cards.py` keeps the **newest row per dataset** with a Spark window
+> function (`row_number()` over `dataset_id`, newest `fetched_at` first, `ok` wins a tie, unreadable dates
+> last via `try_to_timestamp`). Used by `clean_metadata`, `build_graph` and `duplicates`. Tests: 6 new
+> (`tests/spark/test_raw_cards_spark.py`). The cleaning test now has a retried card: the old code fails it
+> with "Expected 13 rows but got 14", and the new code passes. Re-running the 3 jobs on today's data
+> (no duplicates yet) gives identical outputs.
+
 - **Where:** `collector/fetch_cards.py` (append-only file) + `pipelines/clean_metadata.py` `join_cards()`.
 - **What:** a card that ends in `error` is retried on the next run, and the new result is **appended**.
   `cards.jsonl` then has two rows for that dataset. The left join copies the dataset row, and the

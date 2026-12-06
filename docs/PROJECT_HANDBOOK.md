@@ -15,17 +15,17 @@ _Last updated: 2026-12-05_
 | | |
 |---|---|
 | **Project** | DataTrust — a trust report (0–100 score) for every Hugging Face dataset |
-| **Current step** | Quality sprint before 5.7c (Q1, Q2a, Q2b ✅; Q2c next: fix H2 with a Spark window function) — see [Quality sprint](#quality-sprint-before-57c) |
+| **Current step** | Quality sprint before 5.7c (Q1, Q2a, Q2b, Q2c ✅; Q2d next: fix M1 + L2 in name lookups) — see [Quality sprint](#quality-sprint-before-57c) |
 | **Current branch** | `feature/lineage` (create it first — see Step 5.1), branched from `main` at `e0fa46f` |
-| **Tests** | Windows: 190 passed + 4 Spark files skipped · Docker: 214 passed (incl. 24 Spark tests) · lint clean · CI on GitHub (Q1) |
+| **Tests** | Windows: 190 passed + 5 Spark files skipped · Docker: 220 passed (incl. 30 Spark tests) · lint clean · CI on GitHub (Q1) |
 | **Data collected** | Top 5,000 HF datasets by downloads + 5,000 README cards (54.5 MB, 2026-10-18) |
 | **Clean data** | `data/clean/datasets.parquet` — 5,000 rows, 34 columns (incl. `likely_not_a_dataset`), 2.3 MB |
 | **Last version tag** | **`v0.1.0`** on `1ee7d7d` — data pipeline (collect + clean). Next: `v0.2.0` after Step 5 |
-| **Next action** | You: 3 commits for Q2b, push. Then Q2c — fix H2 (duplicate card rows) |
+| **Next action** | You: 3 commits for Q2c, push. Then Q2d — fix M1 (lost name lookups) + L2 |
 
 ### Waiting on you
-- [ ] Make the 3 commits for Q2b and push
-      (see [Step Q2b](#step-q2b--fix-h1-a-phrases-cue-no-longer-makes-a-link-strong--2026-12-05)).
+- [ ] Make the 3 commits for Q2c and push
+      (see [Step Q2c](#step-q2c--fix-h2-keep-only-the-newest-card-row-per-dataset--2026-12-05)).
 - [ ] Optional: create the GitHub Release for `v0.1.0` (Releases → Draft a new release → tag `v0.1.0`).
 - [ ] Decide which optional AI features to include ([section 30](#30-rag-mcp-and-embeddings-in-datatrust)).
 - [ ] Later (after Step 10): decide whether to add an optional AWS or Google Cloud "mirror" ([section 25](#25-steps-still-to-do)).
@@ -320,7 +320,8 @@ without them the honest ceiling is about 8.5.
 | Q1 | CI on GitHub Actions: lint, tests on Linux + Windows, Spark tests with Java 17; badge | Claude (you commit/push) | ✅ |
 | Q2a | Full code audit: report with 12 confirmed findings + coverage (`docs/code_audit.md`) | Claude | ✅ |
 | Q2b | Fix H1: a phrase's cue no longer makes a link strong; re-run 5.5/5.6/5.6b | Claude (you commit) | ✅ |
-| Q2c–Q2g | Fix the other findings in 5 small batches, each with tests | Claude (you commit) | ⏭️ **Next** (Q2c: H2) |
+| Q2c | Fix H2: keep only the newest card row per dataset (Spark window function) | Claude (you commit) | ✅ |
+| Q2d–Q2g | Fix the other findings in 4 small batches, each with tests | Claude (you commit) | ⏭️ **Next** (Q2d: M1, L2) |
 | Q3 | Human-check kit: blind review of 30 lineage rows + 30 duplicate pairs; agreement and precision | Claude builds, **you review (~1.5 h)** | ⏳ |
 | Q4 | You write code: rewrite one Spark and one plain-Python function, tests as judge; then ≥ 1 function per sub-step | **You (~1.5–2 h)**, Claude reviews | ⏳ |
 | Q5 | Recruiter-ready README + one-page "Start here" at the top of this handbook | Claude | ⏳ |
@@ -487,6 +488,7 @@ datatrust/
 │   │   ├── __init__.py           ✅
 │   │   ├── spark_session.py      ✅ create_spark() with local-mode settings
 │   │   ├── raw_schemas.py        🆕✅ Hand-written schemas for raw JSONL
+│   │   ├── raw_cards.py          🆕✅ Newest card row per dataset (window function, Q2c)
 │   │   ├── inspect_raw.py        🆕✅ Read-only data summary
 │   │   ├── normalize_license.py  ✅ License tags → IDs + one category
 │   │   ├── parse_cards.py        ✅ README → sections with real content
@@ -571,6 +573,7 @@ datatrust/
 │   ├── spark/test_clean_metadata_spark.py 🆕✅ 7 tests that run the real Spark job (Docker)
 │   ├── spark/test_build_graph_spark.py 🆕✅ 6 Spark tests for the lineage graph (Docker)
 │   ├── spark/test_license_conflicts_spark.py ✅ 5 Spark tests, incl. same answer as DuckDB (Docker)
+│   ├── spark/test_raw_cards_spark.py 🆕✅ 6 Spark tests: newest card row per dataset (Q2c)
 │   ├── test_make_label_sample.py 🆕✅ 8 tests
 │   ├── test_name_resolver.py     🆕✅ 6 tests
 │   ├── test_extract_links.py     ✅ 12 tests
@@ -656,6 +659,7 @@ datatrust/
 | CI design | Job matrix (Linux + Windows), Java setup, caching, least-privilege permissions, fail-loud import check | Q1 | ✅ |
 | Code auditing | Reading for bugs, proving each with an experiment, measuring coverage, ranking by severity | Q2a | ✅ |
 | Regression comparison | Keep old outputs, re-run, diff row by row to prove a fix changed only what it should | Q2b | ✅ |
+| Spark window functions | `Window.partitionBy().orderBy()` + `row_number()` = newest row per group; `try_to_timestamp` under ANSI mode | Q2c | ✅ |
 | Cloud deployment (free tier) | HF Spaces, HF dataset repo, Cloudflare Pages | Step 10 | ⏳ |
 | Technical writing & launch | README, architecture doc, limitations, launch post | Step 11 | ⏳ |
 | Embeddings & vector search (optional) | Text → numbers by meaning; find nearest neighbours | Steps 5, 7 | ⏳ optional |
@@ -862,6 +866,7 @@ Investigation of the missing cards → real, not a bug (see [section 26](#26-dat
 - `spark_session.py` — `local[*]`, 2 GB driver memory, 8 shuffle partitions (default 200 is for clusters),
   UTC, UI and progress bars off, WARN logs.
 - `raw_schemas.py` — hand-written schemas; `card_data` as one JSON text column; `license_from_card` as text.
+  (Since Q2c, the Spark jobs read cards through `raw_cards.py`, which keeps the newest row per dataset.)
 - `inspect_raw.py` — row counts, schema, list-valued licenses, card status counts, top licenses
   (`explode_outer`), datasets with no license.
 
@@ -1772,6 +1777,59 @@ test: cover the phrase cue leak in strong edges
 docs: record fix h1 and updated lineage numbers
 ```
 
+### Step Q2c — Fix H2: keep only the newest card row per dataset ✅ (2026-12-05)
+
+**The bug (audit H2):** the card collector only adds lines to `cards.jsonl`. A card that ends in `error`
+is retried on the next run, and the new result is a **second line** for the same dataset. The cleaning
+job's left join then copies that dataset, and its row-count check stops the job
+("Expected 5000 rows but got 5001"). Today's data has 0 errors, so it hadn't happened yet, but the
+scheduled refresh (Step 9) will meet network errors.
+
+**New Spark tool — the window function.** A window function looks at a row **together with its
+neighbours in the same group**, without squashing the group into one row (that's what `groupBy` does):
+```python
+newest_first = Window.partitionBy("dataset_id").orderBy(
+    F.try_to_timestamp(F.col("fetched_at")).desc_nulls_last(),   # newest try first
+    (F.col("status") == "ok").desc_nulls_last(),                 # same time: "ok" wins
+)
+cards.withColumn("row_number", F.row_number().over(newest_first)).filter("row_number = 1")
+```
+- `partitionBy` = make one group per dataset; `orderBy` = sort inside each group;
+  `row_number()` = number the rows 1, 2, 3… in that order; keeping row 1 = the newest try.
+- File order doesn't matter, only `fetched_at`.
+- **Spark 4 is strict ("ANSI mode") by default:** `to_timestamp("not a date")` **crashes the job**.
+  A test caught this; `try_to_timestamp` gives null instead, and `desc_nulls_last` puts it last.
+
+**The fix:**
+- New `pipelines/raw_cards.py`: `keep_latest_cards()` (the window) and `read_latest_cards()` (read with
+  `CARDS_SCHEMA` + keep the newest).
+- Used in `clean_metadata.read_raw()`, `build_graph.main()` and `duplicates.read_cards()`. In `duplicates`
+  the order matters: newest row first, **then** keep `ok` cards, so an old `ok` row can't come back after
+  the card was deleted.
+- `inspect_raw.py` still reads the raw lines on purpose (it describes the file as it is). The plain-Python
+  readers (`evaluate`, `refresh_names`) build a dict, so the last line (the newest) already wins.
+
+**Tests:**
+- New `tests/spark/test_raw_cards_spark.py` (6): the H2 case, file order, tie → ok, unreadable date, single
+  rows untouched, reading from a file.
+- `test_clean_metadata_spark.py`: the fixture now has a retried card (error, then ok). Proof that it
+  catches the bug: against the **old** `clean_metadata.py` it fails with "Expected 13 rows but got 14";
+  with the fix it passes.
+- Totals: Windows 190 passed + 5 Spark files skipped · Docker 220 passed (incl. 30 Spark tests).
+
+**Re-run on real data** (old outputs kept aside, compared row by row with `EXCEPT ALL` both ways):
+- `clean_metadata` — 5,000 rows; `build_graph` — 2,303 edges; `duplicates` — 687 pairs.
+- All three: **0 rows only in the old output, 0 only in the new** (identical).
+As expected: today's `cards.jsonl` has one row per dataset, so the fix changes nothing now. It only
+matters for the next refresh.
+
+**Commits (3):**
+```
+fix: keep only the newest card row per dataset
+test: cover retried cards with a spark window function
+docs: record fix h2 and the window function step
+```
+
 ### Progress report / handbook (2026-11-05)
 
 - Commit `docs: add progress report` added `docs/PROGRESS.md`.
@@ -1904,8 +1962,8 @@ and only about 1 in 3 has a clearly usable license."*
   a parent with several licenses is judged by its strictest one (can be too strict, e.g. LoquaciousSet).
 - 397 of 641 strong edges cannot be checked (parent outside our collection or with unknown license).
   Possible improvement: fetch licenses of outside parents in `refresh_names` (the API call already returns them).
-- Open audit findings until fixed in Q2c–Q2g (see `docs/code_audit.md`): a retried card stops the cleaning
-  job (H2); cards with non-Latin headings lose sections (M3). (H1 fixed in Q2b.)
+- Open audit findings until fixed in Q2d–Q2g (see `docs/code_audit.md`): one failed name lookup loses a
+  whole `refresh_names` run (M1); cards with non-Latin headings lose sections (M3). (H1, H2 fixed.)
 - Near-duplicates compare **README text only**, not the data files: two datasets with different cards but the
   same data are missed, and a copied card does not prove copied data. 483 cards are too short to compare.
 - "Different author" is not always a different owner: e.g. `PhysInOneP01` … `PhysInOneP13` are separate
@@ -1996,6 +2054,10 @@ on `Path`. These come from community repos (third-party binaries — your choice
 - Explained Q2a in very simple words (the house inspector who shows you the drip).
 - Q2b done: fixed H1 (link_has_cue), 3 tests; evaluation unchanged; exactly 13 edges strong → weak;
   strong license conflicts 13 → 12; DuckDB = Spark. Docker 214 passed.
+- Explained Q2b in very simple words.
+- Q2c done: fixed H2 with a Spark window function (`raw_cards.py`), 6 new tests + a retried card in the
+  cleaning test (old code fails it, new code passes). A test caught Spark 4's ANSI mode crashing on a bad
+  date → `try_to_timestamp`. Real-data outputs unchanged.
 
 ### 2026-11-23
 - Questions: cloud use (only free services: GitHub, HF Hub/Spaces/dataset repo, Cloudflare, shields.io)
