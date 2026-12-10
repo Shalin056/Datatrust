@@ -32,8 +32,9 @@ NAME_CACHE = "data/raw/name_resolutions.json"
 # Inputs: parquet_glob — path pattern of the clean table.
 # Returns: list of (dataset_id, source_datasets, has_card).
 def read_datasets(parquet_glob):
-    query = f"SELECT dataset_id, source_datasets, has_card FROM read_parquet('{parquet_glob}')"
-    return duckdb.sql(query).fetchall()
+    # "?" is filled in by DuckDB itself, so a "'" in a folder name can't break the query (L6).
+    query = "SELECT dataset_id, source_datasets, has_card FROM read_parquet(?)"
+    return duckdb.sql(query, params=[parquet_glob]).fetchall()
 
 
 # Reads README texts, using each dataset's newest real answer (later lines are newer tries;

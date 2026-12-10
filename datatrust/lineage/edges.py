@@ -10,27 +10,29 @@ Strong edges may drive license-conflict warnings; weak edges are only shown as "
 Plain Python (no Spark), so it is easy to test on Windows.
 
 Imports / uses: nothing outside Python
-Used by: datatrust/lineage/evaluate.py (keep_candidate), datatrust/lineage/build_graph.py,
+Used by: datatrust/lineage/evaluate.py (keep_candidate, POLICIES), datatrust/lineage/build_graph.py,
          tests/test_edges.py
 """
 
 # The rule used for strong edges (see docs/lineage_evaluation.md for why).
 STRONG_POLICY = "field_cued_links"
 
-# All rules compared in Step 5.4, in the order they were defined.
-POLICY_NAMES = [
-    "field_only",
-    "field_cued_links",
-    "field_all_links",
-    "field_cued_links_phrases",
-    "everything",
-]
+# All rules compared in Step 5.4, in the order they were defined. Written down BEFORE looking at
+# any result, so the "best" rule cannot be chosen to flatter the numbers.
+# uses_phrases says which detector run the rule needs. This is the only list of rules.
+POLICIES = {
+    "field_only": {"uses_phrases": False},
+    "field_cued_links": {"uses_phrases": False},
+    "field_all_links": {"uses_phrases": False},
+    "field_cued_links_phrases": {"uses_phrases": True},
+    "everything": {"uses_phrases": True},
+}
 
 
 # Decides if one candidate counts as a parent under a policy.
 # "Cued link" means the LINK's own line has a "built from" word (link_has_cue), not that some
 # other mention of the same parent had one — see audit finding H1 in docs/code_audit.md.
-# Inputs: candidate — dict from extract_links(); policy — one of POLICY_NAMES.
+# Inputs: candidate — dict from extract_links(); policy — a key of POLICIES.
 # Returns: True or False.
 def keep_candidate(candidate, policy):
     methods = candidate["methods"]

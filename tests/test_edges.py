@@ -8,7 +8,7 @@ Used by: pytest
 import pytest
 
 from datatrust.lineage.edges import (
-    POLICY_NAMES,
+    POLICIES,
     STRONG_POLICY,
     edge_strength,
     keep_candidate,
@@ -27,7 +27,7 @@ def candidate(methods, has_cue, parent_id="a/parent", link_has_cue=None):
 
 def test_strong_policy_is_the_one_chosen_in_step_5_4():
     assert STRONG_POLICY == "field_cued_links"
-    assert STRONG_POLICY in POLICY_NAMES
+    assert STRONG_POLICY in POLICIES
 
 
 @pytest.mark.parametrize(

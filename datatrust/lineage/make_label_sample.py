@@ -61,13 +61,14 @@ LABEL_COLUMNS = [
 # Inputs: parquet_glob — path pattern of the Parquet file(s).
 # Returns: list of dicts with dataset_id, source_datasets, sources_text, description_text.
 def load_candidates(parquet_glob):
-    query = f"""
+    # "?" is filled in by DuckDB itself, so a "'" in a folder name can't break the query (L6).
+    query = """
         SELECT dataset_id, source_datasets, sources_text, description_text
-        FROM read_parquet('{parquet_glob}')
+        FROM read_parquet(?)
         WHERE has_card AND NOT likely_not_a_dataset
         ORDER BY dataset_id
     """
-    result = duckdb.sql(query)
+    result = duckdb.sql(query, params=[parquet_glob])
     columns = result.columns
     return [dict(zip(columns, values, strict=True)) for values in result.fetchall()]
 
