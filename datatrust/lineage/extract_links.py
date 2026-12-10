@@ -1,7 +1,7 @@
 """
 extract_links.py — finds candidate PARENT datasets of one dataset from three signals:
   1. the card's source_datasets field        e.g. "extended|squad" -> rajpurkar/squad
-  2. huggingface.co/datasets/... links       e.g. ".../bigcode/the-stack" -> bigcode/the-stack
+  2. huggingface.co (or hf.co) links         e.g. ".../bigcode/the-stack" -> bigcode/the-stack
   3. names in sentences (Step 5.3)           e.g. "translated version of SQuAD" -> rajpurkar/squad
 
 Every candidate records HOW it was found (method), the line it came from (evidence), and whether
@@ -27,9 +27,9 @@ RULES_FILE = PROJECT_ROOT / "configs" / "lineage_rules.yaml"
 EVIDENCE_CHARS = 200
 
 # huggingface.co/datasets/<owner>[/<name>] — the name part is optional because old links use
-# short names ("huggingface.co/datasets/squad_v2").
+# short names ("huggingface.co/datasets/squad_v2"). hf.co is HF's own short address (audit L3).
 HF_LINK = re.compile(
-    r"huggingface\.co/datasets/([A-Za-z0-9][\w.\-]*)(?:/([A-Za-z0-9][\w.\-]*))?"
+    r"(?:huggingface|\bhf)\.co/datasets/([A-Za-z0-9][\w.\-]*)(?:/([A-Za-z0-9][\w.\-]*))?"
 )
 # Words that can follow <owner>/<name> in a link path or replace the name in a short link.
 LINK_PATH_WORDS = {"resolve", "blob", "tree", "raw", "viewer", "discussions", "commits", "commit"}

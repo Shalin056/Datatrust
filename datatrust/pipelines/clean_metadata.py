@@ -59,6 +59,7 @@ CLEAN_FIELDS_SCHEMA = StructType([
     StructField("card_word_count", LongType()),
     StructField("sections_found", ArrayType(StringType())),
     StructField("empty_sections", ArrayType(StringType())),
+    StructField("sections_unclear", BooleanType()),
     StructField("description_text", StringType()),
     StructField("sources_text", StringType()),
 ])
