@@ -1,4 +1,4 @@
-# pyproject.toml — project info plus settings for our tools (pytest and ruff).
+# pyproject.toml — project info plus settings for our tools (pytest, coverage and ruff).
 
 [project]
 name = "datatrust"
@@ -11,6 +11,14 @@ requires-python = ">=3.11"
 testpaths = ["tests"]
 # Let tests do "import datatrust" without installing the package.
 pythonpath = ["."]
+
+[tool.coverage.run]
+# Measure only our own code, including files no test imports (they count as 0%).
+source = ["datatrust"]
+
+[tool.coverage.report]
+# List the line numbers that no test runs.
+show_missing = true
 
 [tool.ruff]
 line-length = 100

@@ -4,7 +4,8 @@
 # Three jobs run at the same time:
 #   lint         ruff checks style and common mistakes
 #   tests        all plain-Python tests, on Linux AND Windows (Spark tests skip themselves here)
-#   spark-tests  installs Java 17 + PySpark and runs tests/spark (what Docker does on your laptop)
+#   spark-tests  installs Java 17 + PySpark and runs ALL tests (what Docker does on your laptop),
+#                measuring coverage: the share of our code that the tests run
 #
 # Uses: requirements-dev.txt, requirements-pipeline.txt, pyproject.toml (pytest + ruff settings)
 # Used by: GitHub Actions (the "Actions" tab of the repo); the CI badge in README.md
@@ -61,7 +62,7 @@ jobs:
       - run: pytest -q -rs
 
   spark-tests:
-    name: Spark tests (Java 17)
+    name: All tests + Spark + coverage (Java 17)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -82,4 +83,11 @@ jobs:
       # fail loudly instead of turning into a green run with every Spark test skipped.
       - name: Check PySpark and numpy import
         run: python -c "import pyspark, numpy, pyspark.ml.feature; print('pyspark', pyspark.__version__)"
-      - run: pytest tests/spark -q -rs
+      # All tests run here, because only this job can run every file (Spark and plain Python).
+      - run: coverage run -m pytest -q -rs
+      # Shows the table on the run's summary page, and FAILS if coverage drops below the minimum,
+      # so new code can't quietly arrive without tests.
+      - name: Coverage report
+        run: |
+          coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+          coverage report --fail-under=90
