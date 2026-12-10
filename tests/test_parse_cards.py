@@ -9,6 +9,7 @@ import pytest
 
 from datatrust.pipelines.parse_cards import (
     has_real_content,
+    headings_are_unclear,
     load_section_keywords,
     normalize_heading,
     parse_card,
@@ -160,3 +161,55 @@ def test_two_headings_join_into_one_section(keywords):
     card = f"## Source Data\nFirst part. {FILLER}\n## Provenance\nSecond part. {FILLER}"
     text = parse_card(card, keywords)["section_texts"]["sources"]
     assert "First part" in text and "Second part" in text
+
+
+# Audit finding M3: headings in other languages must not disappear.
+@pytest.mark.parametrize(
+    "heading, expected",
+    [
+        ("## 2. 许可证", "许可证"),
+        ("Лицензия", "лицензия"),
+        ("데이터 구조:", "데이터 구조"),
+        ("ข้อมูล", "ข้อมูล"),  # Thai vowel marks stay attached to their letters
+        ("Cấu trúc", "cấu trúc"),
+        ("⚠️ Note_1", "note"),  # emoji (and its invisible style mark), "_" and digits go
+    ],
+)
+def test_normalize_heading_keeps_every_language(heading, expected):
+    assert normalize_heading(heading) == expected
+
+
+def test_accents_written_two_ways_are_the_same():
+    assert normalize_heading("Re\u0301sume\u0301") == normalize_heading("R\u00e9sum\u00e9")
+
+
+def test_english_keyword_next_to_other_languages(keywords):
+    assert section_for_heading("Citation引用", keywords) == "citation"
+    assert section_for_heading("许可证 / License", keywords) == "license"
+    # "use" inside an accented word is not the word "use".
+    assert section_for_heading("Réuse", keywords) is None
+
+
+@pytest.mark.parametrize(
+    "headings, expected",
+    [
+        (["许可证", "数据结构", "Overview"], True),  # 2 of 3 are not understood
+        (["许可证", "Overview"], False),  # exactly half is not "most"
+        (["Citation / 引用", "License 许可"], False),  # both understood
+        (["Contributions", "Contact"], False),  # English, just not a section we look for
+        ([], False),
+    ],
+)
+def test_headings_are_unclear(headings, expected, keywords):
+    assert headings_are_unclear(headings, keywords) is expected
+
+
+def test_chinese_card_is_flagged_and_its_text_counts(keywords):
+    result = parse_card("## License\n仅供学术研究使用\n## 数据结构\n说明\n## 来源\n说明", keywords)
+    assert result["sections_found"] == ["license"]  # Chinese text is real content
+    assert result["sections_unclear"] is True
+
+
+def test_english_card_is_not_flagged(keywords):
+    assert parse_card(SAMPLE_CARD, keywords)["sections_unclear"] is False
+    assert parse_card(None, keywords)["sections_unclear"] is False

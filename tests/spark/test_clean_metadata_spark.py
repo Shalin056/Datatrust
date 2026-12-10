@@ -131,6 +131,7 @@ def test_documented_dataset_is_cleaned(clean_rows):
     assert row["languages"] == ["en"]
     assert row["has_card"] is True
     assert row["sections_found"] == ["description"]
+    assert row["sections_unclear"] is False
     assert row["days_since_update"] == 10
     assert row["likely_not_a_dataset"] is False
 

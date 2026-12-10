@@ -136,3 +136,17 @@ def test_a_cued_link_keeps_its_link_cue_after_merging(rules):
 
 def test_no_signals_means_no_parents(rules):
     assert extract_links("a/b", [], "Just a dataset about cats.", resolve, rules) == []
+
+
+# Audit finding L3: hf.co is Hugging Face's short address; look-alike sites don't count.
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("Based on https://hf.co/datasets/bigcode/the-stack", ["bigcode/the-stack"]),
+        ("[x](hf.co/datasets/bigcode/the-stack)", ["bigcode/the-stack"]),
+        ("https://xhf.co/datasets/bigcode/the-stack", []),
+    ],
+)
+def test_short_hf_links(text, expected, rules):
+    found = parents_from_hf_links(text, "a/b", resolve, rules)
+    assert [c["parent_id"] for c in found] == expected
