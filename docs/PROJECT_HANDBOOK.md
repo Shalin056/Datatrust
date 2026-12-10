@@ -15,17 +15,17 @@ _Last updated: 2026-12-05_
 | | |
 |---|---|
 | **Project** | DataTrust — a trust report (0–100 score) for every Hugging Face dataset |
-| **Current step** | Quality sprint before 5.7c (Q1, Q2a–Q2f ✅; Q2g next: the last batch — M4, L4, L6) — see [Quality sprint](#quality-sprint-before-57c) |
+| **Current step** | Quality sprint before 5.7c (Q1, Q2 ✅ all audit findings fixed; Q3 next: human-check kit) — see [Quality sprint](#quality-sprint-before-57c) |
 | **Current branch** | `feature/lineage` (create it first — see Step 5.1), branched from `main` at `e0fa46f` |
-| **Tests** | Windows: 239 passed + 5 Spark files skipped · Docker: 271 passed (incl. 32 Spark tests) · lint clean · CI on GitHub (Q1) |
+| **Tests** | Windows: 254 passed + 6 Spark files skipped · Docker: 296 passed (incl. 42 Spark tests) · coverage 98% · lint clean · CI on GitHub (Q1) |
 | **Data collected** | Top 5,000 HF datasets by downloads + 5,000 README cards (54.5 MB, 2026-10-18) |
 | **Clean data** | `data/clean/datasets.parquet` — 5,000 rows, 35 columns (incl. `likely_not_a_dataset`, `sections_unclear`), 2.3 MB |
 | **Last version tag** | **`v0.1.0`** on `1ee7d7d` — data pipeline (collect + clean). Next: `v0.2.0` after Step 5 |
-| **Next action** | You: 3 commits for Q2f, push. Then Q2g — missing tests (M4), L4, L6, policy list, coverage in CI |
+| **Next action** | You: 4 commits for Q2g, push. Then Q3 — the human-check kit (you review ~1.5 h) |
 
 ### Waiting on you
-- [ ] Make the 3 commits for Q2f and push
-      (see [Step Q2f](#step-q2f--fix-m3--l3-fair-to-every-language-and-short-links--2026-12-10)).
+- [ ] Make the 4 commits for Q2g and push
+      (see [Step Q2g](#step-q2g--fix-m4--l4--l6-the-last-batch-with-98-test-coverage--2026-12-10)).
 - [ ] Optional: create the GitHub Release for `v0.1.0` (Releases → Draft a new release → tag `v0.1.0`).
 - [ ] Decide which optional AI features to include ([section 30](#30-rag-mcp-and-embeddings-in-datatrust)).
 - [ ] Later (after Step 10): decide whether to add an optional AWS or Google Cloud "mirror" ([section 25](#25-steps-still-to-do)).
@@ -324,7 +324,7 @@ without them the honest ceiling is about 8.5.
 | Q2d | Fix M1 + L2: a failed name lookup no longer loses the run; only ID-shaped names are looked up | Claude (you commit) | ✅ |
 | Q2e | Fix M2 + L1 + L5: changed cards are downloaded again; `--limit` checked; repeated IDs skipped | Claude (you commit) | ✅ |
 | Q2f | Fix M3 + L3: headings in every language + `sections_unclear` flag; `hf.co` links | Claude (you commit) | ✅ |
-| Q2g | Fix the last findings: M4 (tests), L4, L6, policy list, coverage in CI | Claude (you commit) | ⏭️ **Next** |
+| Q2g | Fix the last findings: M4 (tests), L4, L6, policy list, coverage in CI | Claude (you commit) | ✅ |
 | Q3 | Human-check kit: blind review of 30 lineage rows + 30 duplicate pairs; agreement and precision | Claude builds, **you review (~1.5 h)** | ⏳ |
 | Q4 | You write code: rewrite one Spark and one plain-Python function, tests as judge; then ≥ 1 function per sub-step | **You (~1.5–2 h)**, Claude reviews | ⏳ |
 | Q5 | Recruiter-ready README + one-page "Start here" at the top of this handbook | Claude | ⏳ |
@@ -460,7 +460,7 @@ datatrust/
 ├── .dockerignore                 🆕✅ Keeps .env and data/ out of Docker images
 ├── .env.example                  ✅ Settings template (HF_TOKEN=, MAX_DATASETS=), no real values
 ├── requirements.txt              ✅ Libraries needed to run
-├── requirements-dev.txt          ✅ + pytest, ruff
+├── requirements-dev.txt          ✅ + pytest, coverage, ruff
 ├── requirements-pipeline.txt     ✅ + pyspark, numpy for Spark ML (Docker only)
 ├── pyproject.toml                ✅ Project info + pytest/ruff settings
 ├── docker-compose.yml            ✅ The "pipeline" service (API service added in Step 7)
@@ -561,14 +561,14 @@ datatrust/
 │
 ├── tests/
 │   ├── __init__.py               🆕✅ Lets tests share helpers
-│   ├── conftest.py               ✅ Fake HTTP session/response, no-sleep fixture
+│   ├── conftest.py               ✅ Fake HTTP session/response, no-sleep, fake project folder
 │   ├── fixtures/api_datasets_page.json   ✅ Real 2-item HF API sample
 │   ├── test_config.py            ✅ 4 tests
-│   ├── test_io_utils.py          🆕✅ 5 tests
+│   ├── test_io_utils.py          🆕✅ 9 tests
 │   ├── test_hf_client.py         ✅ 14 tests
 │   ├── test_fetch_datasets.py    🆕✅ 7 tests
 │   ├── test_fetch_cards.py       🆕✅ 14 tests
-│   ├── test_run_collect.py       🆕✅ 5 tests: --limit checks (Q2e)
+│   ├── test_run_collect.py       🆕✅ 10 tests: --limit checks (Q2e), the whole run (Q2g)
 │   ├── test_normalize_license.py ✅ 12 tests
 │   ├── test_parse_cards.py       ✅ 31 tests
 │   ├── test_license_from_text.py 🆕✅ 20 tests
@@ -578,14 +578,15 @@ datatrust/
 │   ├── spark/test_build_graph_spark.py 🆕✅ 6 Spark tests for the lineage graph (Docker)
 │   ├── spark/test_license_conflicts_spark.py ✅ 5 Spark tests, incl. same answer as DuckDB (Docker)
 │   ├── spark/test_raw_cards_spark.py 🆕✅ 8 Spark tests: newest real card row per dataset (Q2c, Q2e)
-│   ├── test_make_label_sample.py 🆕✅ 8 tests
+│   ├── spark/test_jobs_end_to_end_spark.py 🆕✅ 10 Spark tests: every job in order (Q2g)
+│   ├── test_make_label_sample.py 🆕✅ 9 tests
 │   ├── test_name_resolver.py     🆕✅ 18 tests (incl. failed + non-ID lookups, Q2d)
-│   ├── test_refresh_names.py     🆕✅ 3 tests: a failed lookup keeps the other answers (Q2d); newest card
+│   ├── test_refresh_names.py     🆕✅ 4 tests: a failed lookup keeps the other answers (Q2d); newest card
 │   ├── test_extract_links.py     ✅ 17 tests
 │   ├── test_phrase_links.py      🆕✅ 17 tests
-│   ├── test_evaluate.py          🆕✅ 13 tests
+│   ├── test_evaluate.py          🆕✅ 14 tests
 │   ├── test_edges.py             🆕✅ 8 tests
-│   ├── test_license_conflicts.py ✅ 14 tests
+│   ├── test_license_conflicts.py ✅ 17 tests
 │   ├── test_card_text.py         ✅ 15 tests
 │   ├── spark/test_duplicates_spark.py ✅ 6 Spark tests, incl. Spark = Python words (Docker)
 │   └── test_health.py, test_trust_score.py, test_api.py      ⏳
@@ -664,6 +665,8 @@ datatrust/
 | CI design | Job matrix (Linux + Windows), Java setup, caching, least-privilege permissions, fail-loud import check | Q1 | ✅ |
 | Code auditing | Reading for bugs, proving each with an experiment, measuring coverage, ranking by severity | Q2a | ✅ |
 | Regression comparison | Keep old outputs, re-run, diff row by row to prove a fix changed only what it should | Q2b | ✅ |
+| Test coverage + end-to-end tests | What coverage does and doesn't prove; running whole jobs on a tiny fake project; a minimum in CI | Q2g | ✅ |
+| SQL query parameters | Passing values with `?` / `$name` instead of pasting text into SQL | Q2g | ✅ |
 | Unicode text handling | Letter categories, NFC, why `\b` fails between scripts; saying "can't judge" instead of "missing" | Q2f | ✅ |
 | Incremental refresh | Re-fetch only what changed (`last_modified` > `fetched_at`); a failed retry never hides a good answer | Q2e | ✅ |
 | Failure isolation | One bad item is skipped, counted and retried later instead of stopping the run; save in `finally` | Q2d | ✅ |
@@ -1704,7 +1707,7 @@ CI, no human check of the AI labels, code not written by you, no recruiter-ready
 - `lint` — `ruff check .` on Python 3.12.
 - `tests` — all plain-Python tests on **ubuntu-latest and windows-latest** (a "matrix"; `fail-fast: false`
   so both finish). Spark test files skip themselves there (`-rs` prints why).
-- `spark-tests` — `actions/setup-java` (Temurin **Java 17**) + `requirements-pipeline.txt`, then
+- `spark-tests` (since Q2g: all tests + coverage, fails below 90%) — `actions/setup-java` (Temurin **Java 17**) + `requirements-pipeline.txt`, then
   `pytest tests/spark`. A step first **imports pyspark, numpy and pyspark.ml**: without it, a broken
   install would make every Spark test *skip* and the run would still look green.
 - Triggers: push to any branch, pull request into `main`. `permissions: contents: read` (least privilege).
@@ -1977,6 +1980,49 @@ test: cover non-english cards and short hf links
 docs: record fixes m3 and l3
 ```
 
+### Step Q2g — Fix M4 + L4 + L6: the last batch, with 98% test coverage ✅ (2026-12-10)
+
+**The fixes:**
+- **L4** `io_utils.py` — `read_jsonl()` no longer skips broken lines silently: a half-written **last** line is
+  an info message (normal after a crash), a broken line anywhere else is a warning with its line number.
+  **Found on the way:** after a crash left half a line, `append_jsonl()` glued the **next good record** onto it,
+  so both were lost. `ends_mid_line()` now makes it start a fresh line first.
+- **L6** — the four files with DuckDB queries pass file paths as **query parameters** (`?`, `$edges`) instead of
+  pasting them into the SQL. A `'` in a folder name no longer breaks them (the same habit prevents SQL injection).
+- **Policy list** — one `POLICIES` in `lineage/edges.py`; `evaluate.py` imports it.
+
+**M4, the missing tests (+25):**
+- New `tests/spark/test_jobs_end_to_end_spark.py` (10): runs inspect_raw → clean_metadata → build_graph →
+  license_conflicts → license_conflicts_spark → duplicates on a 3-dataset fake project, and checks that the
+  results fit together (a lineage edge, its license conflict, a copied card).
+- `tests/conftest.py`: the `fake_project` fixture (a temporary project folder named `o'neil`) + a tiny collection.
+- `test_run_collect.py` (+5), `test_io_utils.py` (+4), `test_license_conflicts.py` (+3), `test_evaluate.py` (+1),
+  `test_refresh_names.py` (+1), `test_make_label_sample.py` (+1).
+- **Proof:** 8 of the new tests fail on the old code (L4 and L6).
+
+**Coverage:** **72% → 98%** (all tests in Docker). Python code inside Spark UDFs runs in separate worker
+processes that coverage doesn't see, but those functions have plain tests too. High coverage means every
+line **runs** in a test; it doesn't prove every answer is right.
+
+**CI:** the third job now runs **all** tests with coverage, shows the table on the run's summary page, and
+**fails below 90%**. New dev tool: `coverage==7.13.1`; the Docker image was rebuilt.
+
+**Checked:** license-conflict output and evaluation report identical to before. Totals: Windows 254 passed
++ 6 Spark files skipped · Docker 296 passed (incl. 42 Spark tests).
+
+**Measure coverage yourself:**
+```powershell
+docker compose run --rm pipeline sh -c "coverage run -m pytest -q; coverage report"
+```
+
+**Commits (4):**
+```
+fix: log broken lines and pass file paths as query parameters
+test: run every job end to end on a tiny project
+ci: measure test coverage and require 90 percent
+docs: record the last audit fixes
+```
+
 ### Progress report / handbook (2026-11-05)
 
 - Commit `docs: add progress report` added `docs/PROGRESS.md`.
@@ -2109,8 +2155,8 @@ and only about 1 in 3 has a clearly usable license."*
   a parent with several licenses is judged by its strictest one (can be too strict, e.g. LoquaciousSet).
 - 397 of 641 strong edges cannot be checked (parent outside our collection or with unknown license).
   Possible improvement: fetch licenses of outside parents in `refresh_names` (the API call already returns them).
-- Open audit findings until fixed in Q2g (see `docs/code_audit.md`): important code still lacks tests (M4),
-  plus L4 and L6. (H1, H2, M1–M3, L1–L3, L5 fixed.)
+- All 12 audit findings are fixed (see `docs/code_audit.md`). Coverage (98%) doesn't see Python code inside
+  Spark UDFs, and it shows that lines run, not that every answer is right.
 - Section keywords are English only: 30 cards are marked `sections_unclear` ("can't judge"). Headings in
   another language but plain a–z letters (e.g. Indonesian) are not spotted.
 - Near-duplicates compare **README text only**, not the data files: two datasets with different cards but the
@@ -2220,6 +2266,9 @@ on `Path`. These come from community repos (third-party binaries — your choice
 - Explained Q2e in very simple words (the scrapbook of front pages).
 - Q2f done: fixed M3 (headings and text in every language; new `sections_unclear` column, true for 30 cards)
   and L3 (`hf.co` links, +1 weak edge). 18 new tests; strong edges and conflicts unchanged.
+- Explained Q2f in very simple words (the inspector who could only read English).
+- Q2g done: fixed M4, L4, L6 and the policy list, so all 12 audit findings are fixed. 25 new tests (an
+  end-to-end run of every Spark job); coverage 72% → 98%, with a 90% minimum in CI.
 
 ### 2026-11-23
 - Questions: cloud use (only free services: GitHub, HF Hub/Spaces/dataset repo, Cloudflare, shields.io)

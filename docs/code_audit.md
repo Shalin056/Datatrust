@@ -13,6 +13,8 @@ the tests and the CI workflow · Commit audited: `086c449`_
 
 ## Summary
 
+> **All 12 findings are fixed** (Q2b–Q2g, finished 2026-12-10). Test coverage went from 72% to **98%**.
+
 | Severity | Count | Meaning |
 |---|---|---|
 | 🔴 High | 2 | Wrong results today, or the pipeline cannot finish in a normal situation |
@@ -112,7 +114,12 @@ mistake. The other would stop the cleaning job after any network error during ca
 - **Fix:** keep letters of every language when normalizing, and add a flag so the score treats those cards
   as "can't judge sections" instead of "sections missing".
 
-### M4 — Important code has no tests
+### M4 — Important code has no tests — ✅ fixed in Q2g
+
+> **Fixed (Q2g):** coverage is now **98%** (all tests, in Docker), and CI fails below 90%. New: an end-to-end
+> Spark test that runs every Spark job's `main()` in order on a tiny fake project, whole-run tests for
+> `run_collect`, `evaluate`, `license_conflicts` and `make_label_sample`, and tests of the DuckDB reads.
+
 - **Coverage:** 72% overall (all tests, including Spark in Docker).
   - 0%: `collector/run_collect.py`, `lineage/refresh_names.py`.
   - About 50–60%: `evaluate.py`, `license_conflicts.py`, `clean_metadata.py`, `build_graph.py`.
@@ -128,10 +135,10 @@ mistake. The other would stop the cleaning job after any network error during ca
 | L1 ✅ Q2e | `run_collect.py` | `--limit 0` is silently replaced by 5000; `--limit -5` is sent to the API | Validate with `parse_positive_int`. **Fixed:** `--limit 0`, `-5`, `ten` stop with a clear message |
 | L2 ✅ Q2d | `name_resolver.py` | Text that is not a dataset ID is sent to the API (12 of 904 cached names, e.g. `gsm8k (https:/`). Wasted calls; no wrong matches found | Only look up names shaped like an HF ID. **Fixed:** `looks_like_dataset_id()`; it flags exactly those 12 of 904 cached names |
 | L3 ✅ Q2f | `extract_links.py` | Short `hf.co/datasets/...` links aren't read as lineage links (4 cards) | Accept `hf.co` in the link pattern. **Fixed:** 1 new weak edge (2 of the 4 cards only link to themselves, 1 parent was already known) |
-| L4 | `io_utils.py` | `read_jsonl` skips broken lines **silently**. Right for a half-written last line, but corruption in the middle disappears unnoticed | Count and log skipped lines |
+| L4 ✅ Q2g | `io_utils.py` | `read_jsonl` skips broken lines **silently**. Right for a half-written last line, but corruption in the middle disappears unnoticed | Count and log skipped lines. **Fixed:** also the cause: after a crash, `append_jsonl` glued the next record onto the half-written line and lost both |
 | L5 ✅ Q2e | `fetch_datasets.py` | If the API's order shifts between pages, a dataset can appear twice; the clean job would stop on its duplicate check | Skip IDs already seen. **Fixed:** repeats are skipped and counted in the log |
-| L6 | DuckDB queries (4 files) | File paths are pasted into SQL text; a folder name with `'` breaks the query | Pass paths as query parameters |
-| — | `evaluate.py` / `edges.py` | Policy names are listed in two places and could drift apart | One list in `edges.py` |
+| L6 ✅ Q2g | DuckDB queries (4 files) | File paths are pasted into SQL text; a folder name with `'` breaks the query | Pass paths as query parameters. **Fixed;** tests run in a folder named `o'neil` |
+| — ✅ Q2g | `evaluate.py` / `edges.py` | Policy names are listed in two places and could drift apart | One list in `edges.py`. **Fixed:** `POLICIES` |
 
 ## Checked and fine
 
