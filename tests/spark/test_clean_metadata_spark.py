@@ -100,7 +100,11 @@ def clean_rows(spark, tmp_path_factory):
         raw_dataset(f"cdn/content-{number}", "cdn", ["library:datasets", "format:imagefolder"])
         for number in range(BULK_UPLOAD_MIN_REPOS)
     ]
-    cards = [raw_card("good/real", GOOD_CARD)]
+    # good/real failed once and was retried later (audit H2): two lines for one dataset.
+    # The job must keep only the newer "ok" line, or the row-count check stops it.
+    failed_try = dict(raw_card("good/real", None), status="error", http_status=None,
+                      fetched_at="2026-10-17T12:00:00+00:00")
+    cards = [failed_try, raw_card("good/real", GOOD_CARD)]
     cards += [raw_card(row["dataset_id"], None) for row in datasets[1:]]
     write_jsonl(datasets, raw_dir / "datasets.jsonl")
     write_jsonl(cards, raw_dir / "cards.jsonl")
@@ -127,6 +131,7 @@ def test_documented_dataset_is_cleaned(clean_rows):
     assert row["languages"] == ["en"]
     assert row["has_card"] is True
     assert row["sections_found"] == ["description"]
+    assert row["sections_unclear"] is False
     assert row["days_since_update"] == 10
     assert row["likely_not_a_dataset"] is False
 

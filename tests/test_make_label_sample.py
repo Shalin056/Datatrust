@@ -1,7 +1,7 @@
 """
 test_make_label_sample.py — checks how datasets are grouped and sampled for hand labeling.
 
-Imports / uses: datatrust/lineage/make_label_sample.py
+Imports / uses: datatrust/lineage/make_label_sample.py, tests/conftest.py (fake_project)
 Used by: pytest
 """
 
@@ -9,6 +9,7 @@ import csv
 
 import pytest
 
+from datatrust.lineage import make_label_sample
 from datatrust.lineage.make_label_sample import (
     LABEL_COLUMNS,
     assign_stratum,
@@ -16,6 +17,7 @@ from datatrust.lineage.make_label_sample import (
     pick_sample,
     write_labels,
 )
+from tests.conftest import write_tiny_collection
 
 
 # Builds one fake candidate row like load_candidates() returns.
@@ -79,3 +81,16 @@ def test_written_file_reads_back(tmp_path):
     write_labels([row], path)
     with open(path, encoding="utf-8-sig", newline="") as file:
         assert list(csv.DictReader(file))[0]["text_snippet"] == "Café – 日本語"
+
+
+# The whole sampling run. A second run must refuse to replace the file (it holds labels).
+def test_main_writes_the_sample_once(fake_project):
+    root = fake_project(make_label_sample)
+    assert make_label_sample.main([]) == 1  # no clean table yet
+    write_tiny_collection(root)
+    assert make_label_sample.main([]) == 0
+    with open(root / "data/labels/lineage_gold.csv", encoding="utf-8-sig", newline="") as file:
+        rows = [(row["dataset_id"], row["stratum"]) for row in csv.DictReader(file)]
+    # mom/nc has no README, so it is not a candidate.
+    assert rows == [("kid/a", "source_field"), ("kid/b", "phrase")]
+    assert make_label_sample.main([]) == 1

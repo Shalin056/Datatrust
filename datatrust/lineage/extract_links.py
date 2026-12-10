@@ -1,7 +1,7 @@
 """
 extract_links.py — finds candidate PARENT datasets of one dataset from three signals:
   1. the card's source_datasets field        e.g. "extended|squad" -> rajpurkar/squad
-  2. huggingface.co/datasets/... links       e.g. ".../bigcode/the-stack" -> bigcode/the-stack
+  2. huggingface.co (or hf.co) links         e.g. ".../bigcode/the-stack" -> bigcode/the-stack
   3. names in sentences (Step 5.3)           e.g. "translated version of SQuAD" -> rajpurkar/squad
 
 Every candidate records HOW it was found (method), the line it came from (evidence), and whether
@@ -27,9 +27,9 @@ RULES_FILE = PROJECT_ROOT / "configs" / "lineage_rules.yaml"
 EVIDENCE_CHARS = 200
 
 # huggingface.co/datasets/<owner>[/<name>] — the name part is optional because old links use
-# short names ("huggingface.co/datasets/squad_v2").
+# short names ("huggingface.co/datasets/squad_v2"). hf.co is HF's own short address (audit L3).
 HF_LINK = re.compile(
-    r"huggingface\.co/datasets/([A-Za-z0-9][\w.\-]*)(?:/([A-Za-z0-9][\w.\-]*))?"
+    r"(?:huggingface|\bhf)\.co/datasets/([A-Za-z0-9][\w.\-]*)(?:/([A-Za-z0-9][\w.\-]*))?"
 )
 # Words that can follow <owner>/<name> in a link path or replace the name in a short link.
 LINK_PATH_WORDS = {"resolve", "blob", "tree", "raw", "viewer", "discussions", "commits", "commit"}
@@ -140,21 +140,26 @@ def parents_from_hf_links(card_text, self_id, resolve, rules):
     return candidates
 
 
-# Merges candidates that point to the same parent: keeps the first evidence, joins methods,
-# and marks has_cue True if ANY mention had a cue.
-# Inputs: candidates — list from the two signal functions.
+# Merges candidates that point to the same parent: keeps the first evidence and joins methods.
+# Two cue flags are kept, because they mean different things:
+#   has_cue       ANY mention had a "built from" word (shown to people as context)
+#   link_has_cue  a LINK's own line had one — the only cue the strong rule may use.
+# (Audit finding H1: with one shared flag, a phrase's cue made an uncued link look "cued".)
+# Inputs: candidates — list from the signal functions.
 # Returns: list with one entry per parent, sorted by parent_id.
 def merge_candidates(candidates):
     merged = {}
     for candidate in candidates:
         key = candidate["parent_id"].lower()
+        link_cue = candidate["method"] == "hf_link" and candidate["has_cue"]
         if key not in merged:
-            merged[key] = dict(candidate, methods=[candidate["method"]])
+            merged[key] = dict(candidate, methods=[candidate["method"]], link_has_cue=link_cue)
             continue
         entry = merged[key]
         if candidate["method"] not in entry["methods"]:
             entry["methods"].append(candidate["method"])
         entry["has_cue"] = entry["has_cue"] or candidate["has_cue"]
+        entry["link_has_cue"] = entry["link_has_cue"] or link_cue
     for entry in merged.values():
         entry["methods"] = sorted(entry["methods"])
         del entry["method"]
@@ -175,7 +180,7 @@ def parents_from_phrases(card_text, self_id, name_index, rules):
 # Inputs: self_id — this dataset's ID; source_values — its source_datasets field;
 #         card_text — its README; resolve — name -> ID function; rules — load_lineage_rules();
 #         name_index — from phrase_links.build_name_index(), or None to skip signal 3.
-# Returns: list of dicts with parent_id, methods, evidence, has_cue.
+# Returns: list of dicts with parent_id, methods, evidence, has_cue, link_has_cue.
 def extract_links(self_id, source_values, card_text, resolve, rules, name_index=None):
     candidates = parents_from_source_field(source_values, self_id, resolve, rules)
     candidates += parents_from_hf_links(card_text, self_id, resolve, rules)

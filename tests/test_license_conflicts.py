@@ -9,12 +9,15 @@ Used by: pytest
 import duckdb
 import pytest
 
+from datatrust.checks import license_conflicts
 from datatrust.checks.license_conflicts import (
     check_all,
     check_edge,
     load_conflict_rules,
+    read_edges_with_licenses,
     write_results,
 )
+from tests.conftest import write_table, write_tiny_collection
 
 
 # Loads the real rules file once for all tests in this file.
@@ -86,3 +89,44 @@ def test_check_all_and_write(tmp_path, rules):
         "ORDER BY child_id"
     ).fetchall()
     assert rows == [("kid/a", "conflict", ["cc-by-nc-4.0"]), ("kid/b", "parent_unknown", None)]
+
+
+# Writes three lineage edges that use the tiny collection.
+# Inputs: root — the fake project folder.
+# Returns: the path pattern of the edges table.
+def write_edges(root):
+    return write_table(root / "data" / "output" / "lineage_edges.parquet", """
+        SELECT *, 'a line' AS evidence FROM (VALUES
+            ('KID/A', 'Mom/NC', 'strong', true),
+            ('kid/b', 'outside/x', 'weak', false),
+            ('ghost/child', 'mom/nc', 'weak', true)
+        ) AS t(child_id, parent_id, strength, parent_in_collection)
+    """)
+
+
+# The DuckDB join: IDs match whatever their capitals, an outside parent is kept with no license,
+# and an edge whose child is not in the collection is dropped.
+def test_read_edges_with_licenses(fake_project):
+    root = fake_project(license_conflicts)
+    clean = write_tiny_collection(root)
+    edges = read_edges_with_licenses(write_edges(root), clean)
+    assert [(e["child_id"], e["child_category"], e["parent_category"]) for e in edges] == [
+        ("KID/A", "permissive", "non_commercial"), ("kid/b", "permissive", None)]
+
+
+def test_main_writes_the_result(fake_project, capsys):
+    root = fake_project(license_conflicts)
+    write_tiny_collection(root)
+    write_edges(root)
+    assert license_conflicts.main() == 0
+    assert "Conflicts on STRONG edges (1)" in capsys.readouterr().out
+    output = root / "data" / "output" / license_conflicts.OUTPUT_NAME
+    rows = duckdb.sql("SELECT status FROM read_parquet(?) ORDER BY child_id",
+                      params=[output.as_posix()]).fetchall()
+    assert rows == [("conflict",), ("parent_unknown",)]
+
+
+def test_main_without_inputs_returns_one(fake_project, capsys):
+    fake_project(license_conflicts)
+    assert license_conflicts.main() == 1
+    assert "Missing" in capsys.readouterr().out

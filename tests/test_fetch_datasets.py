@@ -68,3 +68,15 @@ def test_fetch_asks_api_for_most_downloaded_first():
     assert params["sort"] == "downloads"
     assert params["direction"] == -1
     assert params["limit"] == 5  # never ask for more than we need
+
+
+# Audit L5: if the ranking shifts between pages, a dataset can come twice; the repeat is skipped.
+def test_dataset_repeated_on_the_next_page_is_skipped():
+    page_1 = [{"id": "a/one"}, {"id": "a/two"}]
+    page_2 = [{"id": "a/two"}, {"id": "a/three"}]  # "a/two" moved down a place
+    session = FakeSession([
+        FakeResponse(200, json_data=page_1, next_url="https://x?p=2"),
+        FakeResponse(200, json_data=page_2),
+    ])
+    records = fetch_dataset_list(HFClient(session=session), max_datasets=10, page_size=2)
+    assert [record["dataset_id"] for record in records] == ["a/one", "a/two", "a/three"]

@@ -8,7 +8,7 @@ Used by: pytest
 import pytest
 
 from datatrust.lineage.edges import (
-    POLICY_NAMES,
+    POLICIES,
     STRONG_POLICY,
     edge_strength,
     keep_candidate,
@@ -17,13 +17,17 @@ from datatrust.lineage.edges import (
 
 
 # Builds one candidate like extract_links() returns.
-def candidate(methods, has_cue, parent_id="a/parent"):
-    return {"parent_id": parent_id, "methods": methods, "evidence": "line", "has_cue": has_cue}
+# link_has_cue defaults to "a link is there and has_cue" (true when no phrase is merged in).
+def candidate(methods, has_cue, parent_id="a/parent", link_has_cue=None):
+    if link_has_cue is None:
+        link_has_cue = "hf_link" in methods and has_cue
+    return {"parent_id": parent_id, "methods": methods, "evidence": "line", "has_cue": has_cue,
+            "link_has_cue": link_has_cue}
 
 
 def test_strong_policy_is_the_one_chosen_in_step_5_4():
     assert STRONG_POLICY == "field_cued_links"
-    assert STRONG_POLICY in POLICY_NAMES
+    assert STRONG_POLICY in POLICIES
 
 
 @pytest.mark.parametrize(
@@ -33,11 +37,17 @@ def test_strong_policy_is_the_one_chosen_in_step_5_4():
         (["hf_link"], True, "strong"),
         (["hf_link"], False, "weak"),
         (["phrase"], True, "weak"),  # phrases did not earn trust in Step 5.4
-        (["hf_link", "phrase"], True, "strong"),  # merged: the link itself had a cue
     ],
 )
 def test_edge_strength(methods, has_cue, expected):
     assert edge_strength(candidate(methods, has_cue)) == expected
+
+
+# Audit finding H1: link + phrase about the same parent. Only the LINK's own cue may count.
+@pytest.mark.parametrize("link_has_cue, expected", [(True, "strong"), (False, "weak")])
+def test_link_and_phrase_merged_uses_only_the_links_cue(link_has_cue, expected):
+    merged = candidate(["hf_link", "phrase"], True, link_has_cue=link_has_cue)
+    assert edge_strength(merged) == expected
 
 
 def test_unknown_policy_fails_loudly():

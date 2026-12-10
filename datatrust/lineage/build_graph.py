@@ -15,7 +15,7 @@ Runs fully OFFLINE: names are resolved from data/raw/name_resolutions.json, whic
 Run (from the project folder, Docker Desktop open):
   docker compose run --rm pipeline python -m datatrust.lineage.build_graph
 
-Imports / uses: datatrust/pipelines/spark_session.py, raw_schemas.py, datatrust/lineage/
+Imports / uses: datatrust/pipelines/spark_session.py, raw_cards.py, datatrust/lineage/
                 extract_links.py, phrase_links.py, name_resolver.py, edges.py, datatrust/config.py
 Used by: you (command line); Step 5.6 license conflicts reads lineage_edges.parquet
 """
@@ -30,7 +30,7 @@ from datatrust.lineage.edges import to_edge_rows
 from datatrust.lineage.extract_links import extract_links, load_lineage_rules
 from datatrust.lineage.name_resolver import NameResolver
 from datatrust.lineage.phrase_links import build_name_index
-from datatrust.pipelines.raw_schemas import CARDS_SCHEMA
+from datatrust.pipelines.raw_cards import read_latest_cards
 from datatrust.pipelines.spark_session import create_spark
 
 NAME_CACHE = "data/raw/name_resolutions.json"
@@ -150,7 +150,7 @@ def main():
 
     spark = create_spark("build_graph")
     clean = spark.read.parquet(str(clean_path))
-    cards = spark.read.json(str(cards_path), schema=CARDS_SCHEMA)
+    cards = read_latest_cards(spark, cards_path)  # newest row per dataset (audit H2)
 
     resolver, rules, name_index = prepare_extractor(clean, project_path(NAME_CACHE))
     edges = add_collection_flag(extract_edges(clean, cards, resolver, rules, name_index), clean)

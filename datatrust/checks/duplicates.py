@@ -22,7 +22,7 @@ Run (from the project folder, Docker Desktop open):
   docker compose run --rm pipeline python -m datatrust.checks.duplicates --check-recall
 
 Imports / uses: pyspark (sql + ml), datatrust/checks/card_text.py, datatrust/pipelines/
-                spark_session.py, raw_schemas.py, datatrust/config.py,
+                spark_session.py, raw_cards.py, datatrust/config.py,
                 data/raw/cards.jsonl (Step 3), data/clean/datasets.parquet (Step 4.5)
 Used by: you (command line), tests/spark/test_duplicates_spark.py; Step 5.7c reads the output
 """
@@ -35,7 +35,7 @@ from pyspark.sql import functions as F
 
 from datatrust.checks.card_text import CLEAN_PATTERNS, WORD_PATTERN_JAVA, load_duplicate_rules
 from datatrust.config import load_settings, project_path
-from datatrust.pipelines.raw_schemas import CARDS_SCHEMA
+from datatrust.pipelines.raw_cards import read_latest_cards
 from datatrust.pipelines.spark_session import create_spark
 
 OUTPUT_NAME = "card_duplicates.parquet"
@@ -56,7 +56,9 @@ LSH_MARGIN = 0.05
 # Inputs: spark; cards_path — data/raw/cards.jsonl; clean_path — data/clean/datasets.parquet.
 # Returns: DataFrame dataset_id, author, card_text.
 def read_cards(spark, cards_path, clean_path):
-    cards = spark.read.json(str(cards_path), schema=CARDS_SCHEMA).filter(F.col("status") == "ok")
+    # Newest row per dataset first (audit H2), THEN keep the ok ones: an old "ok" row must not
+    # come back when the newest try says the card is gone.
+    cards = read_latest_cards(spark, cards_path).filter(F.col("status") == "ok")
     authors = spark.read.parquet(str(clean_path)).select("dataset_id", "author")
     return cards.join(authors, on="dataset_id", how="inner").select(
         "dataset_id", "author", "card_text"

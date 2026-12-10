@@ -131,6 +131,7 @@ def build_clean_fields(tags, tag_licenses, card_data_json, card_text, card_statu
         "card_word_count": card["word_count"],
         "sections_found": card["sections_found"],
         "empty_sections": card["empty_sections"],
+        "sections_unclear": card["sections_unclear"],
         "description_text": shorten(card["section_texts"].get("description")),
         "sources_text": shorten(card["section_texts"].get("sources")),
     }

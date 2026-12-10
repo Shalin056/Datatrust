@@ -16,6 +16,7 @@ from datatrust.lineage.extract_links import (
     parents_from_hf_links,
     parents_from_source_field,
 )
+from datatrust.lineage.phrase_links import build_name_index
 
 # Pretend HF answers: old short names redirect to current IDs, like the real API does.
 FAKE_HF = {
@@ -112,5 +113,40 @@ def test_extract_links_merges_both_signals(rules):
     assert found[0]["has_cue"] is True
 
 
+# Audit finding H1: an uncued link + a phrase about the SAME parent. The phrase's cue must not
+# make the link "cued" — has_cue says "some mention had a cue", link_has_cue stays False.
+def test_phrase_cue_does_not_leak_onto_an_uncued_link(rules):
+    card = (
+        "Compare with https://huggingface.co/datasets/rajpurkar/squad for scores.\n"
+        "Our data is a translated version of SQuAD."
+    )
+    name_index = build_name_index([("rajpurkar/squad", 100)], rules)
+    found = extract_links("a/b", [], card, resolve, rules, name_index=name_index)
+    assert [c["methods"] for c in found] == [["hf_link", "phrase"]]
+    assert found[0]["has_cue"] is True
+    assert found[0]["link_has_cue"] is False
+
+
+def test_a_cued_link_keeps_its_link_cue_after_merging(rules):
+    card = "Derived from https://huggingface.co/datasets/rajpurkar/squad.\nA version of SQuAD."
+    name_index = build_name_index([("rajpurkar/squad", 100)], rules)
+    found = extract_links("a/b", [], card, resolve, rules, name_index=name_index)
+    assert found[0]["link_has_cue"] is True
+
+
 def test_no_signals_means_no_parents(rules):
     assert extract_links("a/b", [], "Just a dataset about cats.", resolve, rules) == []
+
+
+# Audit finding L3: hf.co is Hugging Face's short address; look-alike sites don't count.
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("Based on https://hf.co/datasets/bigcode/the-stack", ["bigcode/the-stack"]),
+        ("[x](hf.co/datasets/bigcode/the-stack)", ["bigcode/the-stack"]),
+        ("https://xhf.co/datasets/bigcode/the-stack", []),
+    ],
+)
+def test_short_hf_links(text, expected, rules):
+    found = parents_from_hf_links(text, "a/b", resolve, rules)
+    assert [c["parent_id"] for c in found] == expected

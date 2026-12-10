@@ -32,21 +32,25 @@ NAME_CACHE = "data/raw/name_resolutions.json"
 # Inputs: parquet_glob — path pattern of the clean table.
 # Returns: list of (dataset_id, source_datasets, has_card).
 def read_datasets(parquet_glob):
-    query = f"SELECT dataset_id, source_datasets, has_card FROM read_parquet('{parquet_glob}')"
-    return duckdb.sql(query).fetchall()
+    # "?" is filled in by DuckDB itself, so a "'" in a folder name can't break the query (L6).
+    query = "SELECT dataset_id, source_datasets, has_card FROM read_parquet(?)"
+    return duckdb.sql(query, params=[parquet_glob]).fetchall()
 
 
-# Reads README texts for the datasets that have one.
+# Reads README texts, using each dataset's newest real answer (later lines are newer tries;
+# "error" rows are skipped so they never hide a card saved earlier).
 # Inputs: path — data/raw/cards.jsonl.
-# Returns: {dataset_id: card_text}.
+# Returns: {dataset_id: card_text}, only for datasets whose newest answer is "ok".
 def read_card_texts(path):
-    cards = {}
+    newest = {}
     with open(path, encoding="utf-8") as file:
         for line in file:
             row = json.loads(line)
-            if row["status"] == "ok":
-                cards[row["dataset_id"]] = row["card_text"]
-    return cards
+            if row["status"] != "error":
+                newest[row["dataset_id"]] = row
+    return {
+        dataset_id: row["card_text"] for dataset_id, row in newest.items() if row["status"] == "ok"
+    }
 
 
 # Runs the structured extractor on every documented dataset with an ONLINE resolver, which
@@ -63,9 +67,10 @@ def resolve_all_names(rows, cards, resolver, rules):
     return processed
 
 
-# Runs the refresh.
+# Runs the refresh. The cache is saved even if something goes wrong half-way (audit M1),
+# so minutes of answers are never thrown away.
 # Inputs: none.
-# Returns: 0.
+# Returns: 0 if every name was looked up, 1 if some lookups failed (run again to retry them).
 def main():
     settings = load_settings()
     table = project_path(settings["paths"]["clean_dir"]) / "datasets.parquet" / "*.parquet"
@@ -78,13 +83,19 @@ def main():
         cache_path=project_path(NAME_CACHE),
     )
     before = len(resolver.cache)
-    processed = resolve_all_names(rows, cards, resolver, load_lineage_rules())
-    resolver.save()
+    try:
+        processed = resolve_all_names(rows, cards, resolver, load_lineage_rules())
+    finally:
+        resolver.save()
 
     found = sum(1 for value in resolver.cache.values() if value)
     print(f"Datasets scanned: {processed}")
     print(f"Names in cache: {len(resolver.cache)} ({len(resolver.cache) - before} new), "
           f"{found} resolve to a dataset, {len(resolver.cache) - found} do not exist")
+    if resolver.failed:
+        print(f"WARNING: {len(resolver.failed)} names could not be looked up (network/API errors), "
+              f"e.g. {resolver.failed[:3]}. They were not cached; run this again to retry them.")
+        return 1
     return 0
 
 

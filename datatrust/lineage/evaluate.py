@@ -17,7 +17,7 @@ Run (Windows, no Docker; uses the HF API only for names not seen before):
   python -m datatrust.lineage.evaluate --errors   # also list every wrong and missed parent
 
 Imports / uses: datatrust/lineage/extract_links.py, phrase_links.py, name_resolver.py,
-                edges.py (keep_candidate: the policy rules),
+                edges.py (POLICIES, keep_candidate: the policy rules),
                 datatrust/collector/hf_client.py, datatrust/config.py, duckdb,
                 data/labels/lineage_gold.csv, data/clean/datasets.parquet, data/raw/cards.jsonl
 Used by: you (command line), tests/test_evaluate.py
@@ -32,23 +32,13 @@ import duckdb
 
 from datatrust.collector.hf_client import HFClient
 from datatrust.config import load_settings, project_path
-from datatrust.lineage.edges import keep_candidate
+from datatrust.lineage.edges import POLICIES, keep_candidate
 from datatrust.lineage.extract_links import extract_links, load_lineage_rules
 from datatrust.lineage.name_resolver import NameResolver
 from datatrust.lineage.phrase_links import build_name_index
 
 GOLD_FILE = "data/labels/lineage_gold.csv"
 NAME_CACHE = "data/raw/name_resolutions.json"
-
-# The rules compared. Written down BEFORE looking at any result, so the "best" rule cannot be
-# chosen to flatter the numbers. uses_phrases says which detector run the policy needs.
-POLICIES = {
-    "field_only": {"uses_phrases": False},
-    "field_cued_links": {"uses_phrases": False},
-    "field_all_links": {"uses_phrases": False},
-    "field_cued_links_phrases": {"uses_phrases": True},
-    "everything": {"uses_phrases": True},
-}
 
 
 # Reads the labels file into {dataset_id: set of parent IDs (lowercase)}.
@@ -145,7 +135,8 @@ def run_detector(dataset_ids):
     table = (clean_dir / "datasets.parquet" / "*.parquet").as_posix()
     all_rows = duckdb.sql(
         "SELECT dataset_id, downloads, likely_not_a_dataset, source_datasets "
-        f"FROM read_parquet('{table}')"
+        "FROM read_parquet(?)",
+        params=[table],  # a parameter, not pasted text: a "'" in the path can't break it (L6)
     ).fetchall()
 
     resolver = NameResolver(
@@ -178,7 +169,8 @@ def read_cards(path, wanted):
     with open(path, encoding="utf-8") as file:
         for line in file:
             row = json.loads(line)
-            if row["dataset_id"] in wanted:
+            # Later lines are newer tries; an "error" row never hides a card saved earlier.
+            if row["dataset_id"] in wanted and row["status"] != "error":
                 cards[row["dataset_id"]] = row["card_text"]
     return cards
 

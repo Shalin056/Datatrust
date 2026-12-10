@@ -78,16 +78,18 @@ def check_edge(parent_category, child_category, rules):
 # Inputs: edges_glob, clean_glob — paths of the two Parquet tables (forward slashes).
 # Returns: list of dicts, one per edge.
 def read_edges_with_licenses(edges_glob, clean_glob):
-    query = f"""
+    # $edges and $clean are filled in by DuckDB itself, so a "'" in a folder name can't break
+    # the query (audit L6).
+    query = """
         SELECT e.child_id, e.parent_id, e.strength, e.parent_in_collection, e.evidence,
                c.license_category AS child_category, c.license_ids AS child_license_ids,
                p.license_category AS parent_category, p.license_ids AS parent_license_ids
-        FROM read_parquet('{edges_glob}') AS e
-        JOIN read_parquet('{clean_glob}') AS c ON lower(c.dataset_id) = lower(e.child_id)
-        LEFT JOIN read_parquet('{clean_glob}') AS p ON lower(p.dataset_id) = lower(e.parent_id)
+        FROM read_parquet($edges) AS e
+        JOIN read_parquet($clean) AS c ON lower(c.dataset_id) = lower(e.child_id)
+        LEFT JOIN read_parquet($clean) AS p ON lower(p.dataset_id) = lower(e.parent_id)
         ORDER BY e.child_id, e.parent_id
     """
-    result = duckdb.sql(query)
+    result = duckdb.sql(query, params={"edges": edges_glob, "clean": clean_glob})
     return [dict(zip(result.columns, row, strict=True)) for row in result.fetchall()]
 
 
@@ -123,7 +125,7 @@ def write_results(edges, output_path):
         f"INSERT INTO checked VALUES ({', '.join('?' for _ in columns)})",
         [[edge[column] for column in columns] for edge in edges],
     )
-    connection.execute(f"COPY checked TO '{output_path.as_posix()}' (FORMAT parquet)")
+    connection.table("checked").write_parquet(output_path.as_posix())
     connection.close()
 
 

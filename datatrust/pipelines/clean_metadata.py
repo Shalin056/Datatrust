@@ -13,7 +13,7 @@ The per-dataset logic lives in clean_rules.py (plain Python); this file only doe
 Run (from the project folder, Docker Desktop open):
   docker compose run --rm pipeline python -m datatrust.pipelines.clean_metadata
 
-Imports / uses: datatrust/pipelines/spark_session.py, raw_schemas.py, clean_rules.py,
+Imports / uses: datatrust/pipelines/spark_session.py, raw_schemas.py, raw_cards.py, clean_rules.py,
                 datatrust/config.py, pyspark
 Used by: you (command line); later datatrust/pipelines/run_pipeline.py and Step 5 checks
 """
@@ -37,7 +37,8 @@ from datatrust.pipelines.clean_rules import (
     load_all_rules,
     not_a_dataset_reasons,
 )
-from datatrust.pipelines.raw_schemas import CARDS_SCHEMA, DATASETS_SCHEMA
+from datatrust.pipelines.raw_cards import read_latest_cards
+from datatrust.pipelines.raw_schemas import DATASETS_SCHEMA
 from datatrust.pipelines.spark_session import create_spark
 
 # The shape of what build_clean_fields() returns. Spark needs to know it in advance.
@@ -58,17 +59,19 @@ CLEAN_FIELDS_SCHEMA = StructType([
     StructField("card_word_count", LongType()),
     StructField("sections_found", ArrayType(StringType())),
     StructField("empty_sections", ArrayType(StringType())),
+    StructField("sections_unclear", BooleanType()),
     StructField("description_text", StringType()),
     StructField("sources_text", StringType()),
 ])
 
 
 # Reads the two raw files with our hand-written schemas.
+# Cards: only the newest row per dataset (a retried card has 2 rows — audit H2).
 # Inputs: spark — the SparkSession; raw_dir — folder with the JSONL files.
 # Returns: (datasets DataFrame, cards DataFrame).
 def read_raw(spark, raw_dir):
     datasets = spark.read.json(str(raw_dir / "datasets.jsonl"), schema=DATASETS_SCHEMA)
-    cards = spark.read.json(str(raw_dir / "cards.jsonl"), schema=CARDS_SCHEMA)
+    cards = read_latest_cards(spark, raw_dir / "cards.jsonl")
     return datasets, cards
 
 

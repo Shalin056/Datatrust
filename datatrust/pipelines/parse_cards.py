@@ -3,6 +3,10 @@ parse_cards.py — reads a dataset's README ("card") and works out which importa
 it has: description, structure, uses, sources, limitations, license, citation.
 A section only counts if it has REAL content under it, not an empty template placeholder.
 
+Our section keywords are English. When most headings of a card are in another language we cannot
+tell which sections it has, so parse_card() says so (sections_unclear) instead of letting the
+card look undocumented (audit finding M3).
+
 This file is plain Python (no Spark), so it is easy to test on Windows.
 The Spark cleaning job (Step 4.5) calls parse_card() for every card.
 
@@ -11,6 +15,7 @@ Used by: datatrust/pipelines/clean_metadata.py (Step 4.5), tests/test_parse_card
 """
 
 import re
+import unicodedata
 
 import yaml
 
@@ -36,6 +41,13 @@ MIN_SECTION_CHARS = 3
 # A Markdown heading: 1–6 "#" signs, a space, then the heading text.
 # Example match: "## Dataset Summary" -> level "##", text "Dataset Summary".
 HEADING_PATTERN = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
+
+# Latin letters, with and without accents (a–z, é, ñ, ế...). A keyword must not touch one of
+# these on either side. We don't use \b: it would miss "Citation引用", where Chinese letters
+# directly follow the English word.
+LATIN_LETTERS = "a-z\u00c0-\u024f\u1e00-\u1eff"
+# Invisible characters that only pick an emoji's style ("⚠️" = sign + U+FE0F).
+EMOJI_STYLE_MARKS = re.compile("[\ufe00-\ufe0f]")
 
 
 # Reads configs/card_sections.yaml.
@@ -97,14 +109,25 @@ def split_into_sections(body):
     return sections
 
 
-# Makes a heading easy to compare: lowercase letters and single spaces only.
-# "## 📚 1. Citation Information:" -> "citation information"
+# Says whether a character is part of a word, in ANY language.
+# Unicode gives every character a category: "L..." = letter, "M..." = a mark that belongs to the
+# letter before it (Thai and Hindi vowels, for example).
+# Inputs: character — one character.
+# Returns: True or False.
+def is_word_character(character):
+    return unicodedata.category(character)[0] in "LM"
+
+
+# Makes a heading easy to compare: lowercase letters (of every language) and single spaces only.
+# "## 📚 1. Citation Information:" -> "citation information";  "2. 许可证" -> "许可证"
 # Inputs: heading — raw heading text.
 # Returns: cleaned text.
 def normalize_heading(heading):
-    text = heading.lower()
-    # Remove Markdown links and formatting characters, keep the words.
-    text = re.sub(r"[^a-z\s]", " ", text)
+    # NFC writes each accented letter one standard way ("e" + "´" becomes "é").
+    text = unicodedata.normalize("NFC", heading.lower())
+    text = EMOJI_STYLE_MARKS.sub("", text)
+    # Numbers, punctuation, emojis and Markdown signs become spaces; words stay.
+    text = "".join(char if is_word_character(char) else " " for char in text)
     return " ".join(text.split())
 
 
@@ -115,10 +138,25 @@ def section_for_heading(heading, keywords):
     cleaned = normalize_heading(heading)
     for section_name, words in keywords.items():
         for word in words:
-            # \b = word boundary, so "use" matches "how to use" but not "because".
-            if re.search(rf"\b{re.escape(word)}\b", cleaned):
+            # Whole words only, so "use" matches "how to use" but not "because".
+            pattern = rf"(?<![{LATIN_LETTERS}]){re.escape(word)}(?![{LATIN_LETTERS}])"
+            if re.search(pattern, cleaned):
                 return section_name
     return None
+
+
+# Decides whether we cannot judge a card's sections: MORE THAN HALF of its headings match no
+# section AND contain non-English letters (许可证, Лицензия, Cấu trúc).
+# Limit: headings in a language written with plain a–z letters (like Indonesian) look English.
+# Inputs: headings — list of raw heading texts; keywords — from load_section_keywords().
+# Returns: True or False.
+def headings_are_unclear(headings, keywords):
+    unclear = [
+        heading for heading in headings
+        if section_for_heading(heading, keywords) is None
+        and not normalize_heading(heading).isascii()
+    ]
+    return len(unclear) * 2 > len(headings)
 
 
 # Decides if a section has real content (not empty, not just filler like "TBD").
@@ -135,7 +173,8 @@ def has_real_content(text):
     for placeholder in PLACEHOLDERS:
         cleaned = cleaned.replace(placeholder, "")
     # Ignore leftover punctuation/spaces, e.g. "[More Information Needed]." leaves ".".
-    letters_and_digits = re.sub(r"[^a-z0-9]", "", cleaned)
+    # isalnum() knows the letters and digits of every language, so Chinese text counts too.
+    letters_and_digits = [char for char in cleaned if char.isalnum()]
     return len(letters_and_digits) >= MIN_SECTION_CHARS
 
 
@@ -148,12 +187,15 @@ def has_real_content(text):
 #   sections_found     sorted list of section names with real content, e.g. ["citation", ...]
 #   section_texts      dict section name -> its text (several headings are joined together)
 #   empty_sections     sorted list of sections that exist but were left empty/placeholder
+#   sections_unclear   True if most headings are in another language, so a section that is not
+#                      in sections_found may still be there
 def parse_card(card_text, keywords):
     front_matter, body = split_front_matter(card_text)
     section_texts = {}
     empty_sections = set()
 
-    for heading, text in split_into_sections(body):
+    sections = split_into_sections(body)
+    for heading, text in sections:
         section_name = section_for_heading(heading, keywords)
         if section_name is None:
             continue
@@ -174,4 +216,5 @@ def parse_card(card_text, keywords):
         "sections_found": sorted(section_texts),
         "section_texts": section_texts,
         "empty_sections": sorted(empty_sections),
+        "sections_unclear": headings_are_unclear([heading for heading, _ in sections], keywords),
     }
