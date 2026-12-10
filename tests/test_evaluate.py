@@ -8,6 +8,8 @@ Used by: pytest
 
 import pytest
 
+from datatrust.collector.hf_client import HFClient
+from datatrust.lineage import evaluate
 from datatrust.lineage.evaluate import (
     POLICIES,
     keep_candidate,
@@ -19,6 +21,7 @@ from datatrust.lineage.evaluate import (
     safe_divide,
     score,
 )
+from tests.conftest import FakeSession, write_tiny_collection
 
 
 # Builds one candidate like extract_links() returns.
@@ -118,3 +121,25 @@ def test_read_cards_skips_errors_and_keeps_newest(tmp_path):
         encoding="utf-8",
     )
     assert read_cards(path, {"a/x", "b/y"}) == {"a/x": "new", "b/y": "kept"}
+
+
+# The whole grading run on the tiny collection. Labels: kid/a was built from mom/nc; kid/b has no
+# parent, but its README links to mom/nc, so the "all links" rule gets that one wrong.
+def test_main_grades_the_detector(monkeypatch, fake_project, capsys):
+    root = fake_project(evaluate)
+    write_tiny_collection(root)
+    # No answers prepared: any API call would fail the test.
+    monkeypatch.setattr(evaluate, "HFClient", lambda token: HFClient(session=FakeSession([])))
+    labels = root / evaluate.GOLD_FILE
+    labels.parent.mkdir(parents=True)
+    labels.write_text("dataset_id,true_parents,confidence\nkid/a,mom/nc,sure\nkid/b,none,unsure\n",
+                      encoding="utf-8")
+
+    assert evaluate.main(["--errors", "--policy", "field_all_links"]) == 0
+    printed = capsys.readouterr().out
+    assert "WRONG   kid/b -> mom/nc" in printed
+    assert "MISSED" not in printed
+    # First table: policy, TP, FP, FN.
+    rows = {line.split()[0]: line.split()[1:4] for line in printed.splitlines()[:8] if line}
+    assert rows["field_cued_links"] == ["1", "0", "0"]
+    assert rows["field_all_links"] == ["1", "1", "0"]

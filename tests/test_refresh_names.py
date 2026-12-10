@@ -11,7 +11,7 @@ import json
 
 from datatrust.collector.hf_client import HFClient
 from datatrust.lineage import refresh_names
-from tests.conftest import FakeResponse, FakeSession
+from tests.conftest import FakeResponse, FakeSession, write_tiny_collection
 
 
 # Replaces the inputs of refresh_names.main() with tiny fakes.
@@ -65,3 +65,9 @@ def test_read_card_texts_uses_the_newest_real_answer(tmp_path):
     ]
     path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
     assert refresh_names.read_card_texts(path) == {"a/x": "new", "b/y": "kept"}
+
+
+def test_read_datasets_from_parquet(fake_project):
+    table = write_tiny_collection(fake_project(refresh_names))
+    assert sorted(refresh_names.read_datasets(table)) == [
+        ("kid/a", ["extended|mom/nc"], True), ("kid/b", [], True), ("mom/nc", [], False)]
