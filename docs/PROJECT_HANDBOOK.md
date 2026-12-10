@@ -15,17 +15,17 @@ _Last updated: 2026-12-05_
 | | |
 |---|---|
 | **Project** | DataTrust — a trust report (0–100 score) for every Hugging Face dataset |
-| **Current step** | Quality sprint before 5.7c (Q1, Q2a–Q2e ✅; Q2f next: fix M3 + L3, non-Latin headings and short links) — see [Quality sprint](#quality-sprint-before-57c) |
+| **Current step** | Quality sprint before 5.7c (Q1, Q2a–Q2f ✅; Q2g next: the last batch — M4, L4, L6) — see [Quality sprint](#quality-sprint-before-57c) |
 | **Current branch** | `feature/lineage` (create it first — see Step 5.1), branched from `main` at `e0fa46f` |
-| **Tests** | Windows: 221 passed + 5 Spark files skipped · Docker: 253 passed (incl. 32 Spark tests) · lint clean · CI on GitHub (Q1) |
+| **Tests** | Windows: 239 passed + 5 Spark files skipped · Docker: 271 passed (incl. 32 Spark tests) · lint clean · CI on GitHub (Q1) |
 | **Data collected** | Top 5,000 HF datasets by downloads + 5,000 README cards (54.5 MB, 2026-10-18) |
-| **Clean data** | `data/clean/datasets.parquet` — 5,000 rows, 34 columns (incl. `likely_not_a_dataset`), 2.3 MB |
+| **Clean data** | `data/clean/datasets.parquet` — 5,000 rows, 35 columns (incl. `likely_not_a_dataset`, `sections_unclear`), 2.3 MB |
 | **Last version tag** | **`v0.1.0`** on `1ee7d7d` — data pipeline (collect + clean). Next: `v0.2.0` after Step 5 |
-| **Next action** | You: 3 commits for Q2e, push. Then Q2f — fix M3 (non-Latin headings) + L3 (hf.co links) |
+| **Next action** | You: 3 commits for Q2f, push. Then Q2g — missing tests (M4), L4, L6, policy list, coverage in CI |
 
 ### Waiting on you
-- [ ] Make the 3 commits for Q2e and push
-      (see [Step Q2e](#step-q2e--fix-m2--l1--l5-fresher-cards-and-a-safer-collector--2026-12-05)).
+- [ ] Make the 3 commits for Q2f and push
+      (see [Step Q2f](#step-q2f--fix-m3--l3-fair-to-every-language-and-short-links--2026-12-10)).
 - [ ] Optional: create the GitHub Release for `v0.1.0` (Releases → Draft a new release → tag `v0.1.0`).
 - [ ] Decide which optional AI features to include ([section 30](#30-rag-mcp-and-embeddings-in-datatrust)).
 - [ ] Later (after Step 10): decide whether to add an optional AWS or Google Cloud "mirror" ([section 25](#25-steps-still-to-do)).
@@ -323,7 +323,8 @@ without them the honest ceiling is about 8.5.
 | Q2c | Fix H2: keep only the newest card row per dataset (Spark window function) | Claude (you commit) | ✅ |
 | Q2d | Fix M1 + L2: a failed name lookup no longer loses the run; only ID-shaped names are looked up | Claude (you commit) | ✅ |
 | Q2e | Fix M2 + L1 + L5: changed cards are downloaded again; `--limit` checked; repeated IDs skipped | Claude (you commit) | ✅ |
-| Q2f–Q2g | Fix the other findings in 2 small batches, each with tests | Claude (you commit) | ⏭️ **Next** (Q2f: M3, L3) |
+| Q2f | Fix M3 + L3: headings in every language + `sections_unclear` flag; `hf.co` links | Claude (you commit) | ✅ |
+| Q2g | Fix the last findings: M4 (tests), L4, L6, policy list, coverage in CI | Claude (you commit) | ⏭️ **Next** |
 | Q3 | Human-check kit: blind review of 30 lineage rows + 30 duplicate pairs; agreement and precision | Claude builds, **you review (~1.5 h)** | ⏳ |
 | Q4 | You write code: rewrite one Spark and one plain-Python function, tests as judge; then ≥ 1 function per sub-step | **You (~1.5–2 h)**, Claude reviews | ⏳ |
 | Q5 | Recruiter-ready README + one-page "Start here" at the top of this handbook | Claude | ⏳ |
@@ -548,7 +549,7 @@ datatrust/
 │
 ├── data/                         Data (big files NOT in Git)
 │   ├── raw/                      ✅ datasets.jsonl + cards.jsonl (gitignored, 54.5 MB)
-│   ├── clean/                    ✅ datasets.parquet (5,000 rows, 34 columns, 2.3 MB, gitignored)
+│   ├── clean/                    ✅ datasets.parquet (5,000 rows, 35 columns, 2.3 MB, gitignored)
 │   ├── output/                   ✅ lineage_edges (5.5), license_conflicts[_spark] (5.6/5.6b), card_duplicates (5.7b) .parquet; scores later (gitignored)
 │   ├── samples/                  ✅ folder (small committed samples later)
 │   └── labels/                   ✅ LABELING_GUIDE.md + lineage_gold.csv (100 rows, labels to fill) — committed
@@ -569,7 +570,7 @@ datatrust/
 │   ├── test_fetch_cards.py       🆕✅ 14 tests
 │   ├── test_run_collect.py       🆕✅ 5 tests: --limit checks (Q2e)
 │   ├── test_normalize_license.py ✅ 12 tests
-│   ├── test_parse_cards.py       ✅ 16 tests
+│   ├── test_parse_cards.py       ✅ 31 tests
 │   ├── test_license_from_text.py 🆕✅ 20 tests
 │   ├── test_clean_rules.py       🆕✅ 13 tests
 │   ├── spark/__init__.py         🆕✅ Spark tests package (skipped on Windows)
@@ -580,7 +581,7 @@ datatrust/
 │   ├── test_make_label_sample.py 🆕✅ 8 tests
 │   ├── test_name_resolver.py     🆕✅ 18 tests (incl. failed + non-ID lookups, Q2d)
 │   ├── test_refresh_names.py     🆕✅ 3 tests: a failed lookup keeps the other answers (Q2d); newest card
-│   ├── test_extract_links.py     ✅ 12 tests
+│   ├── test_extract_links.py     ✅ 17 tests
 │   ├── test_phrase_links.py      🆕✅ 17 tests
 │   ├── test_evaluate.py          🆕✅ 13 tests
 │   ├── test_edges.py             🆕✅ 8 tests
@@ -663,6 +664,7 @@ datatrust/
 | CI design | Job matrix (Linux + Windows), Java setup, caching, least-privilege permissions, fail-loud import check | Q1 | ✅ |
 | Code auditing | Reading for bugs, proving each with an experiment, measuring coverage, ranking by severity | Q2a | ✅ |
 | Regression comparison | Keep old outputs, re-run, diff row by row to prove a fix changed only what it should | Q2b | ✅ |
+| Unicode text handling | Letter categories, NFC, why `\b` fails between scripts; saying "can't judge" instead of "missing" | Q2f | ✅ |
 | Incremental refresh | Re-fetch only what changed (`last_modified` > `fetched_at`); a failed retry never hides a good answer | Q2e | ✅ |
 | Failure isolation | One bad item is skipped, counted and retried later instead of stopping the run; save in `finally` | Q2d | ✅ |
 | Spark window functions | `Window.partitionBy().orderBy()` + `row_number()` = newest row per group; `try_to_timestamp` under ANSI mode | Q2c | ✅ |
@@ -941,6 +943,8 @@ sources, limitations, license, citation).
   numbers, punctuation); `section_for_heading()` (whole words via `\b`); `has_real_content()` (remove filler,
   need ≥ 3 letters/digits); `parse_card()` → `has_front_matter`, `word_count`, `sections_found`,
   `section_texts`, `empty_sections`.
+  (Since Q2f: letters of every language are kept, `\b` is replaced by a Latin-letter check, and
+  `sections_unclear` marks cards whose headings we can't understand.)
 
 **Bug caught by tests:** first rule (≥ 20 characters) marked a License section saying `MIT` as empty → fixed.
 
@@ -1082,7 +1086,7 @@ Thresholds 5 / 10 / 20 were compared; 10 catches the hosting accounts without ca
     → `count("*")` and `sum(has_card as 0/1)` → keep authors with ≥ 10 repos and 0 documented.
   - `add_not_a_dataset_flag()` — left-joins that list back by author (missing → `False`), runs
     `not_a_dataset_reasons` as a UDF, and sets `likely_not_a_dataset = size(reasons) > 0`.
-  - The summary now prints the flag counts. The table grows to **34 columns**.
+  - The summary now prints the flag counts. The table grows to **34 columns** (35 since Q2f).
 - `docker/spark.Dockerfile` — new last step installs `requirements-dev.txt` (pytest, ruff) **after** PySpark,
   so changing test tools never re-downloads PySpark.
 - `tests/spark/test_clean_metadata_spark.py` — 7 tests that run the **real** Spark job on a tiny hand-made
@@ -1926,6 +1930,53 @@ test: cover card refresh, limit checks and repeated ids
 docs: record fixes m2 l1 and l5
 ```
 
+### Step Q2f — Fix M3 + L3: fair to every language, and short links ✅ (2026-12-10)
+
+**The bugs:**
+- **M3:** `normalize_heading()` kept only a–z, so `## 许可证` (license) became empty text and matched nothing.
+  Non-English cards looked undocumented, and the trust score (Step 6) would have punished them unfairly.
+  `has_real_content()` had the same limit: a section **written** in Chinese counted as empty.
+- **L3:** `hf.co/datasets/...` (HF's own short address) was not read as a lineage link.
+
+**The fix:**
+- `pipelines/parse_cards.py`:
+  - `is_word_character()` + `normalize_heading()` — keep letters of **every** language, using Unicode
+    categories (L = letter, M = a mark that belongs to a letter, like Thai vowels). NFC makes the two ways
+    of writing `é` equal.
+  - `section_for_heading()` — a keyword must not touch another **Latin** letter. Plain `\b` would now miss
+    `Citation引用` (Chinese letters count as word letters too), and the old code read `Réuse` as "use".
+  - `headings_are_unclear()` — our keywords are English, so keeping the letters is not enough to know the
+    section. If **more than half** of the headings match nothing and have non-English letters, the card gets
+    **`sections_unclear = True`**: "we can't judge", not "missing".
+  - `has_real_content()` — `isalnum()` counts letters and digits of every language.
+- `pipelines/clean_rules.py`, `clean_metadata.py` — the new column (the clean table now has **35 columns**).
+- `lineage/extract_links.py` — `HF_LINK` also accepts `hf.co` (but not `xhf.co`).
+
+**Why not translate the keywords?** We would have to pick languages and trust translations nobody checked.
+The flag is honest and treats all languages the same.
+
+**Tests (+18):** `test_parse_cards.py` (+15), `test_extract_links.py` (+3), plus one new check in the Spark
+cleaning test. Totals: Windows 239 passed + 5 Spark files skipped · Docker 271 passed.
+
+**Re-run on real data** (clean → refresh_names → build_graph → license conflicts ×2), compared with before:
+- `sections_unclear` is true for **30 cards**; 26 of them have no section found, so they are exactly the ones
+  that would have been punished. 4 have some sections we did recognize.
+- One card gained a section: `m-a-p/COIG-CQIA` (+uses, written in Chinese). No other old column changed.
+- Lineage: **2,304 edges** (+1 weak: `hf-audio/open-asr-leaderboard` → `hf-audio/esb-datasets-test-only`);
+  one existing weak edge shows a different evidence line. Strong edges and conflicts unchanged (641; 12).
+- `evaluate` identical; DuckDB = Spark (0 rows differ).
+
+**Limit:** headings in another language but plain a–z letters (Indonesian, some Spanish) can't be spotted this way.
+
+**For Step 6:** when `sections_unclear` is true, don't subtract points for missing sections.
+
+**Commits (3):**
+```
+fix: read card headings in every language and short hf links
+test: cover non-english cards and short hf links
+docs: record fixes m3 and l3
+```
+
 ### Progress report / handbook (2026-11-05)
 
 - Commit `docs: add progress report` added `docs/PROGRESS.md`.
@@ -1993,7 +2044,7 @@ From the top 5,000 datasets (collected 2026-10-18):
   (The 5.7a exploration, without template removal, found 284; 44 groups of exactly identical cards.)
 - **License conflicts (Step 5.6, after Q2b):** 12 conflicts on the 641 strong edges (186 ok, 397 parent unknown,
   46 child unknown) — e.g. `allenai/tulu-3-sft-mixture` (ODC-By) built from `HuggingFaceH4/no_robots` (CC BY-NC).
-- **Lineage graph (Step 5.5, after Q2b):** 2,303 edges (641 strong in 356 datasets, 1,662 weak); about half of
+- **Lineage graph (Step 5.5, after Q2f):** 2,304 edges (641 strong in 356 datasets, 1,663 weak); about half of
   the strong parents (316 of 641) are datasets outside our top-5,000 list. Most-used parents:
   `HuggingFaceFW/fineweb` and `vLAR/PhysInOne` (14 each).
 - **Lineage accuracy (Step 5.4, against AI-made labels):** chosen rule `field_cued_links` — precision 0.76,
@@ -2058,8 +2109,10 @@ and only about 1 in 3 has a clearly usable license."*
   a parent with several licenses is judged by its strictest one (can be too strict, e.g. LoquaciousSet).
 - 397 of 641 strong edges cannot be checked (parent outside our collection or with unknown license).
   Possible improvement: fetch licenses of outside parents in `refresh_names` (the API call already returns them).
-- Open audit findings until fixed in Q2f–Q2g (see `docs/code_audit.md`): cards with non-Latin headings lose
-  sections (M3); important code still lacks tests (M4). (H1, H2, M1, M2, L1, L2, L5 fixed.)
+- Open audit findings until fixed in Q2g (see `docs/code_audit.md`): important code still lacks tests (M4),
+  plus L4 and L6. (H1, H2, M1–M3, L1–L3, L5 fixed.)
+- Section keywords are English only: 30 cards are marked `sections_unclear` ("can't judge"). Headings in
+  another language but plain a–z letters (e.g. Indonesian) are not spotted.
 - Near-duplicates compare **README text only**, not the data files: two datasets with different cards but the
   same data are missed, and a copied card does not prove copied data. 483 cards are too short to compare.
 - "Different author" is not always a different owner: e.g. `PhysInOneP01` … `PhysInOneP13` are separate
@@ -2162,6 +2215,11 @@ on `Path`. These come from community repos (third-party binaries — your choice
 - Q2e done: fixed M2 (changed cards fetched again), L1 (`--limit` checked), L5 (repeated IDs skipped), and
   the gap M2 opened (an `error` row never hides a real answer, in Spark and both Python readers). 19 new
   tests; all Spark outputs unchanged.
+
+### 2026-12-10
+- Explained Q2e in very simple words (the scrapbook of front pages).
+- Q2f done: fixed M3 (headings and text in every language; new `sections_unclear` column, true for 30 cards)
+  and L3 (`hf.co` links, +1 weak edge). 18 new tests; strong edges and conflicts unchanged.
 
 ### 2026-11-23
 - Questions: cloud use (only free services: GitHub, HF Hub/Spaces/dataset repo, Cloudflare, shields.io)

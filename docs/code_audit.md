@@ -96,7 +96,15 @@ mistake. The other would stop the cleaning job after any network error during ca
   metadata but keeps the **old README texts**, unless `--fresh` deletes everything.
 - **Fix:** re-download a card when the dataset's `last_modified` is newer than the card's `fetched_at`.
 
-### M3 — Cards with non-Latin headings lose all their sections
+### M3 — Cards with non-Latin headings lose all their sections — ✅ fixed in Q2f
+
+> **Fixed (Q2f):** `normalize_heading()` keeps the letters of every language, `has_real_content()` counts
+> text in every language, and a new column **`sections_unclear`** is true when more than half of a card's
+> headings match no section and contain non-English letters. It is true for **30** cards (26 of them have no
+> section found); Step 6 must treat those as "can't judge". `sections_found` changed for 1 card
+> (`m-a-p/COIG-CQIA`, +uses). Limit: headings in plain a–z letters (like Indonesian) still look English.
+> (The 18 below was an estimate with another rule: headings emptied by the old cleaning.)
+
 - **Where:** `pipelines/parse_cards.py` `normalize_heading()` keeps only `a–z`.
 - **What:** a heading like `## 许可证` (license) becomes empty and matches no section, so the dataset looks
   undocumented. The trust score (Step 6) would then **unfairly punish non-English datasets**.
@@ -119,7 +127,7 @@ mistake. The other would stop the cleaning job after any network error during ca
 |---|---|---|---|
 | L1 ✅ Q2e | `run_collect.py` | `--limit 0` is silently replaced by 5000; `--limit -5` is sent to the API | Validate with `parse_positive_int`. **Fixed:** `--limit 0`, `-5`, `ten` stop with a clear message |
 | L2 ✅ Q2d | `name_resolver.py` | Text that is not a dataset ID is sent to the API (12 of 904 cached names, e.g. `gsm8k (https:/`). Wasted calls; no wrong matches found | Only look up names shaped like an HF ID. **Fixed:** `looks_like_dataset_id()`; it flags exactly those 12 of 904 cached names |
-| L3 | `extract_links.py` | Short `hf.co/datasets/...` links aren't read as lineage links (4 cards) | Accept `hf.co` in the link pattern |
+| L3 ✅ Q2f | `extract_links.py` | Short `hf.co/datasets/...` links aren't read as lineage links (4 cards) | Accept `hf.co` in the link pattern. **Fixed:** 1 new weak edge (2 of the 4 cards only link to themselves, 1 parent was already known) |
 | L4 | `io_utils.py` | `read_jsonl` skips broken lines **silently**. Right for a half-written last line, but corruption in the middle disappears unnoticed | Count and log skipped lines |
 | L5 ✅ Q2e | `fetch_datasets.py` | If the API's order shifts between pages, a dataset can appear twice; the clean job would stop on its duplicate check | Skip IDs already seen. **Fixed:** repeats are skipped and counted in the log |
 | L6 | DuckDB queries (4 files) | File paths are pasted into SQL text; a folder name with `'` breaks the query | Pass paths as query parameters |
