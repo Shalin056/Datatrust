@@ -6,7 +6,7 @@ the tests and the CI workflow · Commit audited: `086c449`_
 ## How the audit was done
 
 1. Read every module line by line, looking for wrong results, crashes, silent failures, and places
-   where the code does something different from what its comments or the handbook say.
+   where the code does something different from what its comments or the project notes say.
 2. Turned each suspicion into a **small experiment** on real data or a fake input, so every finding
    below is **confirmed**, with a number, not a guess.
 3. Measured test coverage (`coverage.py`, plain tests on Windows + Spark tests in Docker).
