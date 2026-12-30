@@ -1,0 +1,8 @@
+services:
+  spark:
+    build: .
+    volumes:
+      - .:/app
+    env_file:
+      - path: .env
+        required: false   
