@@ -2,7 +2,7 @@
 
 This guide explains the whole project, from the first idea to today.
 
-- **Written on:** 2026-12-29, for the code at commit `ae34972` (the same code as `main` on GitHub).
+- **Written on:** 2026-12-29, for the code at commit `ae34972`. Updated the same day for the human-review page.
 - **Where facts come from:** the code, the configs, the tests, the git history, the files in `docs/`, and the
   real output tables in `data/`. Some reasons and plans come from the old project handbook. That file was removed, but it is
   still in the git history.
@@ -29,6 +29,7 @@ This guide explains the whole project, from the first idea to today.
    - [Pipelines](#pipelines)
    - [Lineage](#lineage)
    - [Checks](#checks)
+   - [Review](#review)
    - [Data and docs](#data-and-docs)
    - [Tests](#tests)
 8. [Key concepts](#8-key-concepts)
@@ -465,13 +466,14 @@ datatrust/                      (project root)
 │   ├── collector/              download
 │   ├── pipelines/              clean
 │   ├── lineage/                family links
-│   └── checks/                 license conflicts and copies
+│   ├── checks/                 license conflicts and copies
+│   └── review/                 page for checking results by hand
 ├── data/
 │   ├── raw/, clean/, output/   made by the jobs, not in Git
-│   ├── labels/                 answer sheet for lineage (in Git)
+│   ├── labels/                 answer sheet and review key (in Git)
 │   └── samples/                empty for now
 ├── docs/                       audit and evaluation reports
-└── tests/                      19 plain test files + 6 Spark test files
+└── tests/                      20 plain test files + 6 Spark test files
 ```
 
 ### Root and setup files
@@ -660,11 +662,29 @@ even after an error. It returns 1 if some lookups failed.
 - `add_words()`, `add_shingles()`, `remove_boilerplate()`, `find_pairs()`, `add_exact_jaccard()`.
 - `exact_pairs()` and `measure_recall()` measure how many pairs the fast method missed.
 
+### Review
+
+**[`make_review_page.py`](datatrust/review/make_review_page.py)** builds a page where a person checks 30 lineage rows and 30 pairs of cards.
+
+- `pick_lineage_rows()` takes rows evenly from the 4 label groups. `pick_pairs()` uses each dataset at most once.
+- `build_review()` splits every item in two: what the person sees, and the hidden answer.
+- `render_page()` puts the items into the page and escapes `<`, so a stranger's card cannot run code there.
+- It refuses to replace a review that already exists.
+
+**[`review_page.html`](datatrust/review/review_page.html)** is the page itself. It works offline, remembers answers in the browser, and
+downloads them as a CSV file.
+
+*Why blind?* If I saw the AI's answer first, I would tend to agree with it. Then the check would prove nothing.
+
+*Why pairs below the limit too?* If every right answer were "same card", I could stop reading. The mix also tests the 0.8 limit
+from both sides.
+
 ### Data and docs
 
 | File | Purpose |
 |---|---|
 | `data/labels/lineage_gold.csv` | 100 datasets with their correct parents. **Labeled by an AI, not by a person.** |
+| `data/labels/human_review_key.csv` | Hidden answers for the human review, saved before the review starts. |
 | [`data/labels/LABELING_GUIDE.md`](data/labels/LABELING_GUIDE.md) | Rules for what counts as a parent. |
 | `data/*/.gitkeep` | Empty files that keep the folders in Git. |
 | [`docs/lineage_evaluation.md`](docs/lineage_evaluation.md) | Accuracy results and the reason for the chosen rule. |
@@ -695,7 +715,8 @@ even after an error. It returns 1 if some lookups failed.
 | `test_evaluate.py` | 14 | Grading maths |
 | `test_license_conflicts.py` | 17 | License rules |
 | `test_card_text.py` | 15 | Text comparing |
-| **Plain tests, total** | **254** | Run on Windows and Linux |
+| `test_make_review_page.py` | 6 | Review sample, blind page |
+| **Plain tests, total** | **260** | Run on Windows and Linux |
 | `spark/test_clean_metadata_spark.py` | 7 | Cleaning job |
 | `spark/test_raw_cards_spark.py` | 8 | Newest card row |
 | `spark/test_build_graph_spark.py` | 6 | Lineage job |
@@ -704,7 +725,7 @@ even after an error. It returns 1 if some lookups failed.
 | `spark/test_jobs_end_to_end_spark.py` | 10 | Six jobs in order on 3 fake datasets |
 | **Spark tests, total** | **42** | Need Java and PySpark |
 
-**All tests: 296.**
+**All tests: 302.**
 
 > **Remember this:** `collector` downloads, `pipelines` cleans, `lineage` links, `checks` judges, `configs` holds the rules.
 
@@ -1047,7 +1068,7 @@ The 100 lineage labels are different: Claude made those, and no person has check
 | Lineage accuracy | Precision 0.76, recall 0.51 (against AI-made labels) |
 | License check | 641 strong edges: **12 conflicts**, 186 ok, 397 parent unknown, 46 child unknown |
 | Near-duplicates | 687 similar pairs, **272 near-duplicates** (149 by different authors) |
-| Tests | 296 pass in CI. 98% coverage. |
+| Tests | 302 pass. 98% coverage. |
 
 I recounted these from the saved files, and re-ran the evaluation and the 254 plain tests while writing this guide.
 The Spark jobs were not run again. Their tests passed in the last CI run on `main` (2026-12-10).
@@ -1059,7 +1080,7 @@ The Spark jobs were not run again. Their tests passed in the last CI run on `mai
 - **API, website, badge, deployment:** not built.
 - **Health checks:** not built. The input columns already exist.
 - **Which copy is the original?** Not decided by the code yet.
-- **Human check of the labels:** not done.
+- **Human check of the labels:** the review page is ready, the review is not done.
 - **One command to run everything, and a scheduled refresh:** not built.
 - **Version tag:** only `v0.1.0` exists. The lineage work is merged, but `v0.2.0` is not tagged.
 
@@ -1093,7 +1114,7 @@ These are not in the project docs. They are good to know, because a strong inter
 
 ### Next steps
 
-1. A person checks 30 lineage rows and 30 duplicate pairs.
+1. A person checks 30 lineage rows and 30 pairs of cards. The page for it is built.
 2. Decide which copy is the original.
 3. Add health checks. Then tag `v0.2.0`.
 4. Trust score, API, website, deployment, launch.
@@ -1388,7 +1409,7 @@ It should not trust it blindly. It can check it: every warning has a parent, a r
 | Precision / recall | 0.76 / 0.51 (AI-made labels) |
 | Strong conflicts / cannot judge the parent | 12 / 397 |
 | Near-duplicate pairs / LSH recall | 272 / 0.999 |
-| Tests / coverage | 296 / 98% |
+| Tests / coverage | 302 / 98% |
 
 (3,047 cards were downloaded. 6 of them were empty, so 3,041 count as having a README.)
 

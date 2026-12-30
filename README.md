@@ -153,6 +153,16 @@ docker compose run --rm pipeline python -m datatrust.checks.duplicates
 
 The results are Parquet files in `data/output/`.
 
+### Reviewing results by hand
+
+```bash
+python -m datatrust.review.make_review_page
+```
+
+This builds `data/output/human_review.html`, an offline page with 30 datasets from the evaluation labels and 30 pairs of
+similar cards. The review is blind: existing labels and similarity scores are kept out of the page and stored in
+`data/labels/human_review_key.csv`. The review itself has not been completed yet.
+
 ## Configuration
 
 | File | Purpose |
@@ -174,7 +184,7 @@ docker compose run --rm pipeline pytest      # all tests, including Spark
 ruff check .                                 # lint
 ```
 
-The suite has 296 tests, 42 of which run Spark. Continuous integration runs on every push, on Linux and Windows, and
+The suite has 302 tests, 42 of which run Spark. Continuous integration runs on every push, on Linux and Windows, and
 requires at least 90% coverage (currently 98%).
 
 ## Project structure
@@ -187,6 +197,7 @@ datatrust/
   pipelines/   Cleaning, license and card parsing
   lineage/     Parent detection, name resolution and evaluation
   checks/      License conflicts and near-duplicates
+  review/      Page for checking results by hand
 docker/        Spark image
 docs/          Technical reports
 tests/         Plain Python and Spark tests
